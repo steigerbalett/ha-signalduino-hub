@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "signalduino_hub"
@@ -21,6 +22,8 @@ CONF_MODULE: Final = "module"
 CONF_MODEL: Final = "model"
 CONF_PROTOCOL: Final = "protocol"
 CONF_VALUES: Final = "values"  # value name -> unit, seen so far (entities are created from it)
+# entry.options of a device: FHEM attributes ("corr1" -> "0.5"), incl. the words of FHEM's define
+CONF_ATTRIBUTES: Final = "attributes"
 
 # entry.options of a radio (FHEM attributes)
 CONF_WHITELIST: Final = "whitelist"
@@ -37,6 +40,9 @@ DEFAULT_CC1101_FREQUENCY: Final = 433.92
 DEFAULT_AUTO_ADD: Final = False
 
 CONNECT_TIMEOUT: Final = 20.0
+TIMER_INTERVAL: Final = timedelta(seconds=5)  # module timers (Maverick inactivity, ...)
+STORAGE_KEY: Final = f"{DOMAIN}.devices"  # readings of the devices, like FHEM's statefile
+STORAGE_VERSION: Final = 1
 # the same dmsg from another radio within this time is the same transmission
 CROSS_RADIO_WINDOW: Final = 2.0
 

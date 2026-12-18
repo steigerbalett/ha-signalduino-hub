@@ -79,7 +79,20 @@
           "cc1101_frequency": "Damit wird die Sendeleistung (patable) für 433 oder 868 MHz angezeigt.",
           "auto_add_devices": "Aus: neue Geräte erscheinen unter gefundenen Geräten und können hinzugefügt oder ignoriert werden. Ein: sie werden sofort hinzugefügt (auch die Wetterstation des Nachbarn)."
         }
+      },
+      "device": {
+        "title": "Geräteeinstellungen",
+        "description": "FHEM-Attribute dieses {module}-Geräts, eins pro Zeile: Name Wert (wie attr <Gerät> Name Wert). Die Worte nach dem Code im FHEM-define sind ebenfalls Attribute: {define_params}. Beispiele: offset-temp -0.5, max-deviation-temp 3, corr1 0.5.",
+        "data": {
+          "attributes": "Attribute"
+        },
+        "data_description": {
+          "attributes": "Leer = FHEM-Standard. Gilt ab der nächsten Nachricht."
+        }
       }
+    },
+    "error": {
+      "invalid_attribute": "Jede Zeile muss so aussehen: Name Wert (Name aus Buchstaben, Ziffern, _ . -)."
     }
   },
   "entity": {

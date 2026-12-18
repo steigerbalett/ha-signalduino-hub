@@ -12,7 +12,7 @@ import pysignalduino
 from pysignalduino import devices
 
 from . import SignalduinoConfigEntry, get_bus
-from .const import CONF_SERIAL_PORT
+from .const import CONF_DEVICE_ID, CONF_SERIAL_PORT
 
 TO_REDACT = {CONF_HOST, CONF_SERIAL_PORT}
 
@@ -30,7 +30,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Signald
         },
     }
     hub = entry.runtime_data
-    if hub is None:  # a device entry
+    if hub is None:  # a device entry: FHEM's "list <device>"
+        result["device"] = get_bus(hass).device_values(entry.data[CONF_DEVICE_ID])
         return result
     sd = hub.sd
     info = asdict(sd.info)

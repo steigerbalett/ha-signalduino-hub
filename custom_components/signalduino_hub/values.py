@@ -2,21 +2,32 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import re
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import (
+    CONCENTRATION_MICROGRAMS_PER_CUBIC_METER,
     DEGREE,
     LIGHT_LUX,
     PERCENTAGE,
     UV_INDEX,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfEnergy,
+    UnitOfFrequency,
+    UnitOfPower,
     UnitOfPrecipitationDepth,
     UnitOfPressure,
     UnitOfSpeed,
     UnitOfTemperature,
+    UnitOfVolume,
+    UnitOfVolumetricFlux,
 )
+
+MEASUREMENT = SensorStateClass.MEASUREMENT
 
 
 @dataclass(frozen=True)
@@ -26,62 +37,183 @@ class ValueKind:
     unit: str | None = None
     state_class: SensorStateClass | None = None
     on_values: tuple[Any, ...] = ()  # binary: values that mean "on"
+    named: bool = False  # True: the entity takes the FHEM name, not the name of its device class
+    diagnostic: bool = False
+    enabled: bool = True
 
+    @property
+    def numeric(self) -> bool:
+        return not self.binary and (self.unit is not None or self.state_class is not None)
+
+
+_TEMPERATURE = ValueKind(
+    device_class=SensorDeviceClass.TEMPERATURE, unit=UnitOfTemperature.CELSIUS, state_class=MEASUREMENT
+)
+_HUMIDITY = ValueKind(device_class=SensorDeviceClass.HUMIDITY, unit=PERCENTAGE, state_class=MEASUREMENT)
+_WIND = ValueKind(
+    device_class=SensorDeviceClass.WIND_SPEED, unit=UnitOfSpeed.METERS_PER_SECOND, state_class=MEASUREMENT
+)
+_LUX = ValueKind(device_class=SensorDeviceClass.ILLUMINANCE, unit=LIGHT_LUX, state_class=MEASUREMENT)
+_UV = ValueKind(unit=UV_INDEX, state_class=MEASUREMENT)
+_BATTERY_LOW = ValueKind(binary=True, device_class=BinarySensorDeviceClass.BATTERY, on_values=("low", "1"))
+_VOLTAGE = ValueKind(device_class=SensorDeviceClass.VOLTAGE, unit=UnitOfElectricPotential.VOLT, state_class=MEASUREMENT)
+_RAIN = ValueKind(
+    device_class=SensorDeviceClass.PRECIPITATION,
+    unit=UnitOfPrecipitationDepth.MILLIMETERS,
+    state_class=SensorStateClass.TOTAL_INCREASING,
+)
+_DIAGNOSTIC = ValueKind(diagnostic=True, enabled=False)
 
 # FHEM reading name -> entity. Readings that are not listed become a sensor
-# with the unit the decoder gives (numbers: measurement).
+# with the FHEM name and the unit the decoder gives.
 KNOWN: dict[str, ValueKind] = {
-    "temperature": ValueKind(
-        device_class=SensorDeviceClass.TEMPERATURE,
-        unit=UnitOfTemperature.CELSIUS,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    "humidity": ValueKind(
-        device_class=SensorDeviceClass.HUMIDITY, unit=PERCENTAGE, state_class=SensorStateClass.MEASUREMENT
-    ),
+    "temperature": _TEMPERATURE,
+    "humidity": _HUMIDITY,
     "pressure": ValueKind(
-        device_class=SensorDeviceClass.ATMOSPHERIC_PRESSURE,
-        unit=UnitOfPressure.HPA,
-        state_class=SensorStateClass.MEASUREMENT,
+        device_class=SensorDeviceClass.ATMOSPHERIC_PRESSURE, unit=UnitOfPressure.HPA, state_class=MEASUREMENT
     ),
-    "rain": ValueKind(
-        device_class=SensorDeviceClass.PRECIPITATION,
-        unit=UnitOfPrecipitationDepth.MILLIMETERS,
-        state_class=SensorStateClass.TOTAL_INCREASING,
+    "rain": _RAIN,
+    "rain_total": replace(_RAIN, named=True),
+    "rain_rate": ValueKind(
+        device_class=SensorDeviceClass.PRECIPITATION_INTENSITY,
+        unit=UnitOfVolumetricFlux.MILLIMETERS_PER_HOUR,
+        state_class=MEASUREMENT,
+        named=True,
     ),
-    "windSpeed": ValueKind(
-        device_class=SensorDeviceClass.WIND_SPEED,
-        unit=UnitOfSpeed.METERS_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    "windGust": ValueKind(
-        device_class=SensorDeviceClass.WIND_SPEED,
-        unit=UnitOfSpeed.METERS_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
+    "windSpeed": _WIND,
+    "wind_speed": _WIND,
+    "windGust": replace(_WIND, named=True),
+    "wind_avspeed": replace(_WIND, named=True),
     "windDirectionDegree": ValueKind(
         device_class=SensorDeviceClass.WIND_DIRECTION, unit=DEGREE, state_class=SensorStateClass.MEASUREMENT_ANGLE
     ),
-    "brightness": ValueKind(
-        device_class=SensorDeviceClass.ILLUMINANCE, unit=LIGHT_LUX, state_class=SensorStateClass.MEASUREMENT
+    "brightness": _LUX,
+    "lux": _LUX,
+    "Lux": _LUX,
+    "uv": _UV,
+    "UV": _UV,
+    "uv_val": _UV,
+    "pm_2_5": ValueKind(
+        device_class=SensorDeviceClass.PM25, unit=CONCENTRATION_MICROGRAMS_PER_CUBIC_METER, state_class=MEASUREMENT
     ),
-    "uv": ValueKind(unit=UV_INDEX, state_class=SensorStateClass.MEASUREMENT),
+    "pm_10": ValueKind(
+        device_class=SensorDeviceClass.PM10, unit=CONCENTRATION_MICROGRAMS_PER_CUBIC_METER, state_class=MEASUREMENT
+    ),
     "batteryPercent": ValueKind(
-        device_class=SensorDeviceClass.BATTERY, unit=PERCENTAGE, state_class=SensorStateClass.MEASUREMENT
+        device_class=SensorDeviceClass.BATTERY, unit=PERCENTAGE, state_class=MEASUREMENT, diagnostic=True
     ),
-    "batteryState": ValueKind(binary=True, device_class=BinarySensorDeviceClass.BATTERY, on_values=("low", "1")),
-    "batteryChanged": ValueKind(binary=True, on_values=("1",)),
+    "batteryVoltage": replace(_VOLTAGE, named=True, diagnostic=True),
+    "battery": _BATTERY_LOW,
+    "batteryState": replace(_BATTERY_LOW, named=True),
+    "batteryChanged": ValueKind(binary=True, on_values=("1",), named=True),
     "smoke": ValueKind(binary=True, device_class=BinarySensorDeviceClass.SMOKE, on_values=("on", "alarm", "1")),
     "motion": ValueKind(binary=True, device_class=BinarySensorDeviceClass.MOTION, on_values=("on", "motion", "1")),
     "contact": ValueKind(binary=True, device_class=BinarySensorDeviceClass.OPENING, on_values=("open", "1")),
+    # Revolt, LaCrosse
+    "voltage": _VOLTAGE,
+    "current": ValueKind(
+        device_class=SensorDeviceClass.CURRENT, unit=UnitOfElectricCurrent.AMPERE, state_class=MEASUREMENT
+    ),
+    "power": ValueKind(device_class=SensorDeviceClass.POWER, unit=UnitOfPower.WATT, state_class=MEASUREMENT),
+    "energy": ValueKind(
+        device_class=SensorDeviceClass.ENERGY,
+        unit=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    "frequency": ValueKind(
+        device_class=SensorDeviceClass.FREQUENCY, unit=UnitOfFrequency.HERTZ, state_class=MEASUREMENT
+    ),
+    "pf": ValueKind(device_class=SensorDeviceClass.POWER_FACTOR, state_class=MEASUREMENT),
+    # the text of all values; the values have their own entities
+    "state": ValueKind(enabled=False),
 }
+for _name in [
+    "DEVTYPE",
+    "DEVFAMILY",
+    "RAW",
+    "tsecs",
+    "seqno",
+    "total_cnt",
+    "current_cnt",
+    "peak_cnt",
+    "basis",
+    "checksum",
+    "messageType",
+    "sendmode",
+    "channel",
+    "id",
+    "model",
+    "type",
+    "transmitter",
+    "mode",
+    "version",
+    "error",
+    "debug",
+    "dcf",
+    "dcfStatus",
+    "cum_day",
+    "cum_month",
+]:
+    KNOWN[_name] = _DIAGNOSTIC
+
+# readings with a number (LaCrosse channels 2..) or a probe name (Maverick)
+_PATTERNS: tuple[tuple[re.Pattern[str], ValueKind], ...] = (
+    (re.compile(r"temperature\d+|temp-food|temp-bbq|dewpoint\d*"), replace(_TEMPERATURE, named=True)),
+    (re.compile(r"humidity\d+"), replace(_HUMIDITY, named=True)),
+    (re.compile(r"windSpeed_.+|windGust_.+"), ValueKind(state_class=MEASUREMENT, named=True)),
+)
+
+# CUL_EM: power and energy in the device units of its model
+_CUL_EM: dict[str, dict[str, ValueKind]] = {
+    "EMWZ": {
+        "total": ValueKind(
+            device_class=SensorDeviceClass.ENERGY,
+            unit=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+        ),
+        "current": ValueKind(device_class=SensorDeviceClass.POWER, unit=UnitOfPower.KILO_WATT, state_class=MEASUREMENT),
+        "peak": ValueKind(
+            device_class=SensorDeviceClass.POWER, unit=UnitOfPower.KILO_WATT, state_class=MEASUREMENT, named=True
+        ),
+    },
+    "EMGZ": {
+        "total": ValueKind(
+            device_class=SensorDeviceClass.GAS,
+            unit=UnitOfVolume.CUBIC_METERS,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+        ),
+        "current": ValueKind(state_class=MEASUREMENT, named=True),
+        "peak": ValueKind(state_class=MEASUREMENT, named=True),
+    },
+}
+_CUL_EM["EMEM"] = _CUL_EM["EMWZ"]
 
 
-def value_kind(name: str, unit: str | None) -> ValueKind:
+def is_hidden(name: str) -> bool:
+    """FHEM's hidden readings (``.lastenergy``) get no entity."""
+    return name.startswith(".")
+
+
+def value_kind(name: str, unit: str | None, module: str | None = None, model: str | None = None) -> ValueKind:
+    if module == "CUL_EM" and (kind := _CUL_EM.get(model or "", {}).get(name)) is not None:
+        return kind
     kind = KNOWN.get(name)
     if kind is not None:
         return kind
-    return ValueKind(unit=unit)
+    for pattern, pattern_kind in _PATTERNS:
+        if pattern.fullmatch(name):
+            return pattern_kind
+    return ValueKind(unit=unit, named=True)
+
+
+def native_value(kind: ValueKind, value: Any) -> Any:
+    """FHEM keeps many numbers as text ("23.5"); a numeric sensor needs a number."""
+    if not kind.numeric or isinstance(value, int | float):
+        return value
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def is_on(kind: ValueKind, value: Any) -> bool:

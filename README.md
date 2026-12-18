@@ -9,9 +9,9 @@ a port of FHEM's SIGNALduino module: the same protocols and the same results.
 
 [Deutsch](#deutsch) below.
 
-> **State: beta, Phase 2 of the port.** Radios, raw messages, sending and the
-> device management work. The device modules (weather sensors, remotes, ...)
-> follow from Phase 3 on. Until then every message is available as event.
+> **State: beta, Phase 3 of the port.** Radios, raw messages, sending and the
+> sensors of the modules below work. Switches, remotes and the other FHEM
+> modules follow (Phase 4 on); until then their messages are available as event.
 
 ## Install
 
@@ -55,6 +55,32 @@ triggers:
 
 A transmission received by several radios is passed on once.
 
+## Devices
+
+Supported (receive), with the logic of the FHEM modules:
+
+| FHEM module | Devices |
+|---|---|
+| SD_WS | 41 weather sensor protocols (Bresser, TFA, Conrad, Auriol, WH2, ...) |
+| SD_WS07, SD_WS09, Hideki, OREGON, CUL_TCM97001 | weather sensors and stations |
+| SD_WS_Maverick, SD_AS | BBQ thermometer, Arduino sensors |
+| LaCrosse | LaCrosse IT+ (`OK 9`, rfmode Lacrosse_*) and LaCrosseGateway (`OK WS`) |
+| CUL_WS, CUL_TX | ELV S300TH/KS300/ASH2200/WS7000, La Crosse TX3 |
+| CUL_EM, Revolt | ELV EM 1000 energy monitors, Revolt energy plugs |
+
+A new device is offered after as many messages as FHEM's
+*autocreateThreshold* asks for (most: 2 within 180 s), so a single false
+reception is not offered. Its values (FHEM readings) become sensors; FHEM's
+`state` text and internal readings (DEVTYPE, counters, ...) are there but
+disabled. The readings are saved like FHEM's statefile, so CUL_EM counters,
+Revolt energy and CUL_TX temperature/humidity go on after a restart.
+
+**Device options** = FHEM attributes, one per line `name value`, for example
+`offset-temp -0.5`, `max-deviation-temp 3`, `strangeTempDiff 5`. The words of
+FHEM's `define` after the code are attributes with their FHEM names: CUL_WS
+`corr1`..`corr4`, CUL_TX `corr minsecs`, CUL_EM `corr1 corr2 CostPerUnit
+BasicFeePerMonth`, LaCrosse `corr1 corr2`. The options dialog lists them.
+
 ## Options (like the FHEM attributes)
 
 whitelist_IDs, blacklist_IDs, maxMuMsgRepeat, doubleMsgCheck_IDs,
@@ -79,7 +105,8 @@ data:
 
 ## Diagnostics
 
-The diagnostics download of a radio has the firmware, CC1101 configuration,
+The diagnostics download of a device has its attributes and readings (like
+FHEM's `list`). The diagnostics download of a radio has the firmware, CC1101 configuration,
 protocol list (RFFHEM commit) and the last 50 messages, plus the last 25 raw
 messages no protocol decoded. Please attach it to issues about new devices.
 
@@ -96,9 +123,9 @@ mit CC1101 an Arduino, ESP8266 oder ESP32) in Home Assistant nutzen, ohne FHEM.
 Die Funklogik steckt in [pysignalduino](https://github.com/steigerbalett/pysignalduino),
 einem Port des SIGNALduino-Moduls von FHEM: dieselben Protokolle, dieselben Ergebnisse.
 
-> **Stand: Beta, Phase 2 des Ports.** Funkmodule, Rohnachrichten, Senden und die
-> Geräteverwaltung funktionieren. Die Gerätemodule (Wettersensoren, Fernbedienungen, ...)
-> folgen ab Phase 3. Bis dahin steht jede Nachricht als Ereignis zur Verfügung.
+> **Stand: Beta, Phase 3 des Ports.** Funkmodule, Rohnachrichten, Senden und die Sensoren der
+> Module unten funktionieren. Schalter, Fernbedienungen und die übrigen FHEM-Module folgen
+> (ab Phase 4); bis dahin stehen ihre Nachrichten als Ereignis zur Verfügung.
 
 **Installation:** In HACS `https://github.com/steigerbalett/ha-signalduino-hub` als
 benutzerdefiniertes Repository (Typ Integration) hinzufügen, installieren, Home Assistant
@@ -118,6 +145,19 @@ sie dekodiert, es gibt noch kein Gerätemodul; `undecoded`: kein Protokoll hat s
 Jede dekodierte Nachricht löst außerdem das Ereignis `signalduino_hub_message` aus (siehe Beispiel
 oben). Empfangen mehrere Funkmodule dieselbe Aussendung, wird sie nur einmal weitergegeben.
 
+**Geräte (Empfang)** mit der Logik der FHEM-Module: SD_WS (41 Wettersensor-Protokolle),
+SD_WS07, SD_WS09, Hideki, OREGON, CUL_TCM97001, SD_WS_Maverick, SD_AS, LaCrosse (IT+ `OK 9` und
+LaCrosseGateway `OK WS`), CUL_WS, CUL_TX, CUL_EM, Revolt. Ein neues Gerät wird erst angeboten,
+wenn es so oft empfangen wurde wie FHEMs *autocreateThreshold* verlangt (meist 2-mal in 180 s).
+Seine Werte (FHEM-Readings) werden Sensoren; der `state`-Text und interne Readings (DEVTYPE,
+Zähler, ...) sind vorhanden, aber deaktiviert. Die Readings werden wie FHEMs Statefile gespeichert,
+damit CUL_EM-Zähler, Revolt-Energie und CUL_TX-Temperatur/Feuchte nach einem Neustart weiterlaufen.
+
+**Geräteoptionen** = FHEM-Attribute, eins pro Zeile `Name Wert`, z. B. `offset-temp -0.5`,
+`max-deviation-temp 3`, `strangeTempDiff 5`. Die Worte nach dem Code im FHEM-`define` sind
+Attribute mit ihren FHEM-Namen: CUL_WS `corr1`..`corr4`, CUL_TX `corr minsecs`, CUL_EM
+`corr1 corr2 CostPerUnit BasicFeePerMonth`, LaCrosse `corr1 corr2`. Der Optionen-Dialog zeigt sie an.
+
 **Optionen** wie die FHEM-Attribute: whitelist_IDs, blacklist_IDs, maxMuMsgRepeat,
 doubleMsgCheck_IDs, cc1101_frequency und *Neue Geräte automatisch hinzufügen*. Aus (Standard):
 ein neues Gerät erscheint unter *Entdeckt* und kann hinzugefügt oder ignoriert werden.
@@ -125,6 +165,7 @@ ein neues Gerät erscheint unter *Entdeckt* und kann hinzugefügt oder ignoriert
 **Aktionen (nur Admin):** `send_raw` (FHEM `set raw`), `send_msg` (`set sendMsg`), `get`
 (`get ...`, gibt die Antwort zurück), `set_cc1101` (`set cc1101_*`, `attr rfmode`, `set rfmodeTemp`).
 
-**Diagnose:** Der Diagnose-Download eines Funkmoduls enthält Firmware, CC1101-Konfiguration,
+**Diagnose:** Der Diagnose-Download eines Geräts enthält seine Attribute und Readings (wie FHEMs
+`list`). Der Diagnose-Download eines Funkmoduls enthält Firmware, CC1101-Konfiguration,
 Protokollliste (RFFHEM-Commit), die letzten 50 Nachrichten und die letzten 25 nicht dekodierten
 Rohnachrichten. Bitte bei Issues zu neuen Geräten anhängen.

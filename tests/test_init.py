@@ -5,7 +5,9 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+import pytest
 
+from custom_components.signalduino_hub.bus import MessageBus
 from custom_components.signalduino_hub.const import EVENT_MESSAGE
 
 from .fake_firmware import FakeFirmware
@@ -38,7 +40,11 @@ async def test_setup_entities(hass: HomeAssistant, firmware: FakeFirmware) -> No
     assert firmware.received[-1] == "XQ"
 
 
-async def test_message_event_and_unknown(hass: HomeAssistant, firmware: FakeFirmware) -> None:
+async def test_message_event_and_unknown(
+    hass: HomeAssistant, firmware: FakeFirmware, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 0.3 (CUL_TCM97001) is ported: pretend it is not, to see the event entity
+    monkeypatch.setattr(MessageBus, "has_device_module", lambda self, msg: False)
     entry = await setup_radio(hass, firmware, options={"whitelist": "0.3"})
     events = []
     hass.bus.async_listen(EVENT_MESSAGE, events.append)

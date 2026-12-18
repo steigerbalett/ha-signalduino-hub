@@ -14,10 +14,10 @@ from homeassistant.helpers.event import async_track_time_interval
 from pysignalduino.devices import DeviceMessage
 
 from . import SignalduinoConfigEntry, get_bus, is_device_entry
-from .const import CONF_DEVICE_ID, CONF_VALUES, SIGNAL_DEVICE_MESSAGE
+from .const import CONF_DEVICE_ID, CONF_MODEL, CONF_MODULE, CONF_VALUES, SIGNAL_DEVICE_MESSAGE
 from .entity import RadioEntity, device_device_info
 from .hub import RadioHub
-from .values import value_kind
+from .values import is_hidden, native_value, value_kind
 
 RATE_UPDATE = timedelta(seconds=15)
 
@@ -156,7 +156,9 @@ def _setup_device(
         new = [
             DeviceValueSensor(entry, name, unit)
             for name, unit in names.items()
-            if name not in created and not value_kind(name, unit).binary
+            if name not in created
+            and not is_hidden(name)
+            and not value_kind(name, unit, entry.data[CONF_MODULE], entry.data[CONF_MODEL]).binary
         ]
         for entity in new:
             created[entity.value_name] = entity
@@ -174,7 +176,7 @@ def _setup_device(
         _remember_values(hass, entry, message)
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_DEVICE_MESSAGE.format(device_id), on_message))
-    if (last := get_bus(hass).last_device_message.get(device_id)) is not None:
+    if (last := get_bus(hass).snapshot(device_id)) is not None:
         on_message(last)
 
 
@@ -194,25 +196,29 @@ class DeviceValueSensor(RestoreSensor):
     _attr_should_poll = False
 
     def __init__(self, entry: SignalduinoConfigEntry, name: str, unit: str | None) -> None:
-        kind = value_kind(name, unit)
+        kind = self._kind = value_kind(name, unit, entry.data[CONF_MODULE], entry.data[CONF_MODEL])
         self.value_name = name
         self._attr_unique_id = f"{entry.data[CONF_DEVICE_ID]}_{name}"
         self._attr_device_info = device_device_info(entry)
         self._attr_device_class = kind.device_class  # type: ignore[assignment]
         self._attr_native_unit_of_measurement = kind.unit
         self._attr_state_class = kind.state_class
-        if kind.device_class is None:
+        self._attr_entity_registry_enabled_default = kind.enabled
+        if kind.diagnostic:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        if kind.named or kind.device_class is None:
             self._attr_name = name
-        if kind.device_class is None and name.lower() in {"state", "button"}:
+        if name.lower() in {"state", "button"}:
             self._attr_translation_key = name.lower()
             self._attr_name = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (last := await self.async_get_last_sensor_data()) is not None:
+        if self._attr_native_value is None and (last := await self.async_get_last_sensor_data()) is not None:
             self._attr_native_value = last.native_value
 
     @callback
     def update_value(self, value: Any) -> None:
-        self._attr_native_value = value
-        self.async_write_ha_state()
+        self._attr_native_value = native_value(self._kind, value)
+        if self.hass is not None:  # a new entity gets its first value before it is added
+            self.async_write_ha_state()

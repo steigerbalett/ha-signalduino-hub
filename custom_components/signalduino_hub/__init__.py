@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
-from pysignalduino import Protocols
+from pysignalduino import Protocols, devices
 
 from .bus import MessageBus
-from .const import CONF_DEVICE_ID, CONF_KIND, DOMAIN, KIND_DEVICE
+from .const import CONF_ATTRIBUTES, CONF_DEVICE_ID, CONF_KIND, CONF_MODULE, DOMAIN, KIND_DEVICE
 from .hub import RadioHub
 from .services import async_setup_services
 
@@ -50,7 +50,16 @@ def is_device_entry(entry: ConfigEntry) -> bool:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    get_bus(hass)
+    # the client modules are imported on first use: not in the event loop
+    await hass.async_add_executor_job(devices.modules)
+    bus = get_bus(hass)
+    await bus.async_load()
+
+    @callback
+    def _stop(_event: Event) -> None:
+        bus.async_shutdown()
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _stop)
     async_setup_services(hass)
     return True
 
@@ -58,6 +67,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> bool:
     if is_device_entry(entry):
         entry.runtime_data = None
+        get_bus(hass).async_add_device(
+            entry.data[CONF_DEVICE_ID], entry.data[CONF_MODULE], dict(entry.options.get(CONF_ATTRIBUTES, {}))
+        )
         await hass.config_entries.async_forward_entry_setups(entry, DEVICE_PLATFORMS)
         return True
 
@@ -80,4 +92,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry)
 
 async def async_remove_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> None:
     if is_device_entry(entry):
-        get_bus(hass).async_forget_offer(entry.data[CONF_DEVICE_ID])
+        get_bus(hass).async_remove_device(entry.data[CONF_DEVICE_ID])

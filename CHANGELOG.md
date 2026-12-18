@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026.12.1-beta.2
+
+Phase 3 of the port plan: the sensor modules (pysignalduino 0.2.0).
+
+- Devices of SD_WS (41 protocols), SD_WS07, SD_WS09, SD_WS_Maverick, SD_AS,
+  Hideki, OREGON, CUL_TCM97001, CUL_WS, CUL_TX, CUL_EM, LaCrosse and Revolt
+  are decoded with the logic of the FHEM modules.
+- New devices are offered once FHEM's autocreateThreshold is reached (most
+  modules: 2 messages within 180 s); a message without values offers nothing.
+- Device options: FHEM attributes (`name value` per line), including the words
+  of FHEM's define (corr1..corr4, corr, minsecs, ...). Changing them reloads
+  the device.
+- Readings are saved (like FHEM's statefile) and restored after a restart.
+- Module timers run every 5 s (SD_WS_Maverick sets a probe inactive).
+- Readings get units and device classes (temperature, humidity, pressure, rain,
+  wind, lux, UV, PM, voltage, current, power, energy, frequency, power factor;
+  CUL_EM by model). Text numbers of FHEM ("23.5") become numbers. `state` and
+  internal readings (DEVTYPE, counters, ...) are disabled diagnostics; hidden
+  readings (`.lastenergy`) get no entity. Values of the same kind (battery and
+  batteryState, temperature2, windGust) are named after their reading.
+- Device diagnostics: attributes and readings.
+- The "Unknown message" event only fires for modules that are not ported yet.
+
 ## 2026.12.1-beta.1
 
 First version (Phase 2 of the port plan): the frame of the integration.

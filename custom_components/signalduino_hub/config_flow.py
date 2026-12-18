@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
@@ -11,10 +12,11 @@ from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
-from pysignalduino import Signalduino, SignalduinoError
+from pysignalduino import Signalduino, SignalduinoError, devices
 import voluptuous as vol
 
 from .const import (
+    CONF_ATTRIBUTES,
     CONF_AUTO_ADD,
     CONF_BAUDRATE,
     CONF_BLACKLIST,
@@ -102,7 +104,7 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
-        return config_entry.data.get(CONF_KIND) != KIND_DEVICE
+        return True
 
     # -- radios ----------------------------------------------------------
 
@@ -259,10 +261,33 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
+_ATTRIBUTE_NAME = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def parse_attributes(text: str) -> dict[str, str]:
+    """``name value`` per line, like FHEM's ``attr <device> name value``. Raises ValueError."""
+    result: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, _, value = line.partition(" ")
+        if not _ATTRIBUTE_NAME.fullmatch(name) or not value.strip():
+            raise ValueError(line)
+        result[name] = value.strip()
+    return result
+
+
+def format_attributes(attributes: dict[str, str]) -> str:
+    return "\n".join(f"{name} {value}" for name, value in attributes.items())
+
+
 class SignalduinoHubOptionsFlow(OptionsFlowWithReload):
-    """FHEM attributes of a radio."""
+    """FHEM attributes of a radio or of a device."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if self.config_entry.data.get(CONF_KIND) == KIND_DEVICE:
+            return await self.async_step_device()
         if user_input is not None:
             return self.async_create_entry(data=user_input)
         options = self.config_entry.options
@@ -287,3 +312,31 @@ class SignalduinoHubOptionsFlow(OptionsFlowWithReload):
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def async_step_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        entry = self.config_entry
+        if user_input is not None:
+            try:
+                attributes = parse_attributes(user_input.get(CONF_ATTRIBUTES, ""))
+            except ValueError:
+                errors[CONF_ATTRIBUTES] = "invalid_attribute"
+            else:
+                return self.async_create_entry(data={**entry.options, CONF_ATTRIBUTES: attributes})
+        module = entry.data[CONF_MODULE]
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_ATTRIBUTES, default=format_attributes(dict(entry.options.get(CONF_ATTRIBUTES, {})))
+                ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+            }
+        )
+        return self.async_show_form(
+            step_id="device",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "module": module,
+                "define_params": ", ".join(devices.define_params(module)) or "-",
+            },
+        )

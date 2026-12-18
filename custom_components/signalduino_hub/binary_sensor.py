@@ -13,7 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from pysignalduino.devices import DeviceMessage
 
 from . import SignalduinoConfigEntry, get_bus, is_device_entry
-from .const import CONF_DEVICE_ID, CONF_VALUES, SIGNAL_DEVICE_MESSAGE
+from .const import CONF_DEVICE_ID, CONF_MODEL, CONF_MODULE, CONF_VALUES, SIGNAL_DEVICE_MESSAGE
 from .entity import RadioEntity, device_device_info
 from .hub import RadioHub
 from .values import is_on, value_kind
@@ -59,7 +59,7 @@ def _setup_device(
         new = [
             DeviceBinarySensor(entry, name)
             for name, unit in names.items()
-            if name not in created and value_kind(name, unit).binary
+            if name not in created and value_kind(name, unit, entry.data[CONF_MODULE], entry.data[CONF_MODEL]).binary
         ]
         for entity in new:
             created[entity.value_name] = entity
@@ -77,7 +77,7 @@ def _setup_device(
 
     device_id = entry.data[CONF_DEVICE_ID]
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_DEVICE_MESSAGE.format(device_id), on_message))
-    if (last := get_bus(hass).last_device_message.get(device_id)) is not None:
+    if (last := get_bus(hass).snapshot(device_id)) is not None:
         on_message(last)
 
 
@@ -87,21 +87,30 @@ class DeviceBinarySensor(BinarySensorEntity, RestoreEntity):
 
     def __init__(self, entry: SignalduinoConfigEntry, name: str) -> None:
         self.value_name = name
-        self._kind = value_kind(name, None)
+        self._kind = value_kind(name, None, entry.data[CONF_MODULE], entry.data[CONF_MODEL])
         self._attr_unique_id = f"{entry.data[CONF_DEVICE_ID]}_{name}"
         self._attr_device_info = device_device_info(entry)
         self._attr_device_class = self._kind.device_class  # type: ignore[assignment]
-        if self._kind.device_class is None:
+        if self._kind.named or self._kind.device_class is None:
             self._attr_name = name
         if self._kind.device_class == BinarySensorDeviceClass.BATTERY:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (last := await self.async_get_last_state()) is not None and last.state in ("on", "off"):
+        if (
+            self._attr_is_on is None
+            and (last := await self.async_get_last_state()) is not None
+            and last.state
+            in (
+                "on",
+                "off",
+            )
+        ):
             self._attr_is_on = last.state == "on"
 
     @callback
     def update_value(self, value: Any) -> None:
         self._attr_is_on = is_on(self._kind, value)
-        self.async_write_ha_state()
+        if self.hass is not None:  # a new entity gets its first value before it is added
+            self.async_write_ha_state()

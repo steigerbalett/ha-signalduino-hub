@@ -79,7 +79,20 @@
           "cc1101_frequency": "Used to show the transmit power (patable) for 433 or 868 MHz.",
           "auto_add_devices": "Off: new devices are offered under discovered devices and can be added or ignored. On: they are added at once (also the neighbour's weather station)."
         }
+      },
+      "device": {
+        "title": "Device settings",
+        "description": "FHEM attributes of this {module} device, one per line: name value (like attr <device> name value). The words of FHEM's define after the code are attributes too: {define_params}. Examples: offset-temp -0.5, max-deviation-temp 3, corr1 0.5.",
+        "data": {
+          "attributes": "Attributes"
+        },
+        "data_description": {
+          "attributes": "Empty = FHEM defaults. Takes effect with the next message."
+        }
       }
+    },
+    "error": {
+      "invalid_attribute": "Each line must be: name value (name with letters, digits, _ . -)."
     }
   },
   "entity": {
