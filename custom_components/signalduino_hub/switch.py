@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import SignalduinoConfigEntry, is_device_entry
-from .control import DeviceControlEntity, async_setup_controls, controls, state_is_on
+from .control import DeviceControlEntity, async_setup_controls, device_controls, state_is_on
 
 
 async def async_setup_entry(
@@ -19,7 +19,10 @@ async def async_setup_entry(
     if not is_device_entry(entry):
         return
     async_setup_controls(
-        hass, entry, lambda commands: [DeviceSwitch(entry)] if controls(commands).switch else [], async_add_entities
+        hass,
+        entry,
+        lambda commands: [DeviceSwitch(entry)] if device_controls(hass, entry, commands).switch else [],
+        async_add_entities,
     )
 
 

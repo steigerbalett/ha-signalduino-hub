@@ -13,8 +13,8 @@ from . import SignalduinoConfigEntry, is_device_entry
 from .control import (
     DeviceControlEntity,
     async_setup_controls,
-    controls,
     device_commands,
+    device_controls,
     dim_levels,
     dim_percent,
     state_is_on,
@@ -27,7 +27,10 @@ async def async_setup_entry(
     if not is_device_entry(entry):
         return
     async_setup_controls(
-        hass, entry, lambda commands: [DeviceLight(entry)] if controls(commands).light else [], async_add_entities
+        hass,
+        entry,
+        lambda commands: [DeviceLight(entry)] if device_controls(hass, entry, commands).light else [],
+        async_add_entities,
     )
 
 

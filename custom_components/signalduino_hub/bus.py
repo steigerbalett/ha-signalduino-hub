@@ -28,7 +28,7 @@ from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_INTEGRATION_DISCO
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from pysignalduino import DecodedMessage, SendError, SignalduinoError, devices
 from pysignalduino.devices import DeviceContext, DeviceError, DeviceMessage, Reading
@@ -40,6 +40,7 @@ from .const import (
     CONF_MODEL,
     CONF_MODULE,
     CONF_PROTOCOL,
+    CONF_SEND_RADIO,
     CROSS_RADIO_WINDOW,
     DOMAIN,
     EVENT_MESSAGE,
@@ -58,6 +59,10 @@ SAVE_DELAY = 60.0
 # are forgotten after a day without messages
 FORGET_AFTER = 86400.0
 PRUNE_EVERY = 3600.0
+# internals that must survive a restart: KOPP_FC's block counter (the receiver ignores a repeated one)
+SAVED_INTERNALS = ("blkctr",)
+# module data that must survive a restart: SOMFY's stored rolling codes, Fernotron's toggle counters
+SAVED_MODULE_DATA = ("SOMFY", "Fernotron")
 
 
 @dataclass
@@ -87,6 +92,8 @@ class MessageBus:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._saved: dict[str, Any] = {}
         self._unsub_timer: CALLBACK_TYPE | None = None
+        self._unsub_due: CALLBACK_TYPE | None = None  # the next module timer, on time (a shutter's stop)
+        self._due: float | None = None
         self._last_prune = 0.0
         self.radios: dict[str, Any] = {}  # title -> RadioHub (no import: hub imports the bus)
         self.last_radio: dict[str, str] = {}  # device id -> title of the radio that heard it first, last time
@@ -94,7 +101,11 @@ class MessageBus:
 
     async def async_load(self) -> None:
         """Read the saved readings and start the module timers."""
-        self._saved = (await self._store.async_load() or {}).get("devices", {})
+        data = await self._store.async_load() or {}
+        self._saved = data.get("devices", {})
+        for module, values in data.get("module_data", {}).items():
+            if module in SAVED_MODULE_DATA and isinstance(values, dict):
+                self.context.module_data.setdefault(module, {}).update(values)
         if self._unsub_timer is None:
             self._unsub_timer = async_track_time_interval(self.hass, self._run_timers, TIMER_INTERVAL)
 
@@ -103,6 +114,10 @@ class MessageBus:
         if self._unsub_timer is not None:
             self._unsub_timer()
             self._unsub_timer = None
+        if self._unsub_due is not None:
+            self._unsub_due()
+            self._unsub_due = None
+            self._due = None
 
     @callback
     def register_radio(self, hub: Any) -> None:
@@ -128,8 +143,12 @@ class MessageBus:
                     _LOGGER.warning("%s: define %s %s failed: %s", device_id, module, definition, err)
             if record is None or record.device_id != device_id:
                 record = self.context.define(device_id, module)
-            for name, (value, when) in self._saved.get(device_id, {}).get("readings", {}).items():
+            saved = self._saved.get(device_id, {})
+            for name, (value, when) in saved.get("readings", {}).items():
                 record.readings[name] = Reading(value, when)
+            for name, value in saved.get("internals", {}).items():
+                if name in SAVED_INTERNALS:
+                    record.internals[name] = value
         defaults = self._define_attributes.setdefault(device_id, dict(record.attributes))
         record.attributes = {**defaults, **attributes}
         self._added.add(device_id)
@@ -200,6 +219,8 @@ class MessageBus:
             _LOGGER.debug("%s: set %s %s -> %s", hub.title, device_id, command, answer)
         for message in (result.message, *result.others):
             self._device_message(message, auto_add=False)
+        self._store.async_delay_save(self._data_to_save, SAVE_DELAY)
+        self._schedule_due()
         return sent
 
     def _data_to_save(self) -> dict[str, Any]:
@@ -209,17 +230,58 @@ class MessageBus:
                 self._saved[device_id] = {
                     "module": record.module,
                     "readings": {name: [r.value, r.time] for name, r in record.readings.items() if _plain(r.value)},
+                    "internals": {
+                        name: record.internals[name]
+                        for name in SAVED_INTERNALS
+                        if name in record.internals and _plain(record.internals[name])
+                    },
                 }
-        return {"devices": self._saved}
+        module_data = {
+            module: {key: value for key, value in values.items() if _plain(value)}
+            for module, values in self.context.module_data.items()
+            if module in SAVED_MODULE_DATA
+        }
+        return {"devices": self._saved, "module_data": module_data}
 
     @callback
     def _run_timers(self, _now: Any = None) -> None:
         for device in devices.run_timers(self.context):
             self._device_message(device, auto_add=False)
+        self._send_timer_writes()
+        self._schedule_due()
         now = self.context.clock()
         if now - self._last_prune >= PRUNE_EVERY:
             self._last_prune = now
             self._prune(now)
+
+    def _send_timer_writes(self) -> None:
+        """Send what the module timers queued (the stop of a shutter that drives to a position)."""
+        for device_id, write in devices.take_writes(self.context):
+            entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, device_id)
+            wanted = (entry.options.get(CONF_SEND_RADIO) or None) if entry is not None else None
+            try:
+                hub = self._send_radio(device_id, wanted)
+                hub.sd.write(write.fn, write.msg)
+            except (HomeAssistantError, SendError, SignalduinoError) as err:
+                _LOGGER.warning("%s: timer command %s not sent: %s", device_id, write.msg, err)
+
+    @callback
+    def _schedule_due(self) -> None:
+        """Run the timers again when the next one is due, not only every few seconds."""
+        due = self.context.next_due()
+        if due is None or (self._due is not None and self._due <= due):
+            return
+        if self._unsub_due is not None:
+            self._unsub_due()
+        self._due = due
+
+        @callback
+        def _fire(_now: Any) -> None:
+            self._unsub_due = None
+            self._due = None
+            self._run_timers()
+
+        self._unsub_due = async_call_later(self.hass, max(due - self.context.clock(), 0.0) + 0.01, _fire)
 
     def _prune(self, now: float) -> None:
         for device_id, record in list(self.context.devices.items()):
@@ -265,6 +327,8 @@ class MessageBus:
         for device in devices.decode(msg, self.context):
             self.last_radio[device.device_id] = radio
             self._device_message(device, auto_add)
+        self._send_timer_writes()
+        self._schedule_due()
         return True
 
     def has_device_module(self, msg: DecodedMessage) -> bool:

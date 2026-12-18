@@ -224,6 +224,35 @@ _BY_MODULE: dict[str, dict[str, ValueKind]] = {
         module: {"dim": _DIAGNOSTIC, "lastDimValue": _DIAGNOSTIC, "rollingCode": _DIAGNOSTIC}
         for module in ("IT", "FS20", "FS10", "SD_UT", "SD_RSL", "SD_BELL")
     },
+    # shutters: the position is the cover entity, the rest is diagnostic
+    **{
+        module: dict.fromkeys(
+            (
+                "position",
+                "exact",
+                "parsestate",
+                "received",
+                "rolling_code",
+                "enc_key",
+                "motor",
+                "pct",
+                "cpos",
+                "tpos",
+                "button",
+                "channel",
+                "channel_control",
+                "counter_receive",
+                "counter_send",
+                "last_digits",
+                "repeat_message",
+                "serial_receive",
+                "user_info",
+                "user_modus",
+            ),
+            _DIAGNOSTIC,
+        )
+        for module in ("SOMFY", "Dooya", "Siro", "SD_Rojaflex", "SD_Keeloq", "Fernotron", "KOPP_FC")
+    },
 }
 
 

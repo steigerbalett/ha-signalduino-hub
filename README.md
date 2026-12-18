@@ -9,9 +9,10 @@ a port of FHEM's SIGNALduino module: the same protocols and the same results.
 
 [Deutsch](#deutsch) below.
 
-> **State: beta, Phase 4 of the port.** Radios, raw messages, the sensors and
-> the switches, remotes and doorbells of the modules below work. The other FHEM
-> modules follow (Phase 5 on); until then their messages are available as event.
+> **State: beta, Phase 5 of the port.** Radios, raw messages, the sensors,
+> the switches, remotes and doorbells and the shutters of the modules below
+> work. The other FHEM modules follow (Phase 6 on); until then their messages
+> are available as event.
 
 ## Install
 
@@ -115,6 +116,41 @@ that last received the device, else any connected radio.
 **Smoke alarms are never sent to.** FLAMINGO has no switch; *Testalarm* is
 refused, *Counterreset* only resets the reading.
 
+## Shutters and awnings
+
+| FHEM module | Devices |
+|---|---|
+| SOMFY | Somfy RTS shutters, awnings, switches and remotes (rolling code) |
+| Dooya | Dooya / Rohrmotor24 / Nobily and others (protocol 16) |
+| SD_Rojaflex | Rojaflex shutters (reports its position) |
+| SD_Keeloq | JaroLift (TDEF 2000) and enjoy motors HS (KeeLoq) |
+| Siro | Siro shutters (own implementation, see below) |
+| Fernotron | Rademacher Fernotron (own implementation, see below) |
+| KOPP_FC | Kopp Free Control (send only, no autocreate as in FHEM) |
+
+Per shutter: a **cover** (open, close, stop) and a button for every other
+command (prog, go-my, ...; disabled). With the FHEM drive time attributes
+`drive-down-time-to-100`, `drive-down-time-to-close`, `drive-up-time-to-open`
+and `drive-up-time-to-100` (seconds) the position is estimated while it moves
+and the cover can drive to a position: Home Assistant sends the stop when the
+position is reached. Without them only open/closed is known. The options
+dialog checks the attributes like FHEM (an invalid drive time is refused).
+SOMFY `positionInverse 1` makes an awning. Remotes of shutters get the event
+*Button pressed*.
+
+The SOMFY rolling code and encryption key, the KOPP_FC block counter and the
+Fernotron toggle counters are saved, so a restart does not make the motor
+ignore the next command. Add a Somfy shutter like FHEM: *Device by its FHEM
+define*, SOMFY `<address> [<enc key> <rolling code>]`; to take over a shutter
+from FHEM, enter the address with FHEM's readings `enc_key` and
+`rolling_code`.
+
+**SD_Keeloq** needs the manufacturer keys (`MasterLSB`, `MasterMSB`, attribute
+`KeeLoq_NLF`) as in FHEM; they are not part of this integration.
+**Siro and Fernotron:** the FHEM modules are not available under a free
+license, so these are own implementations from the documented protocols;
+please report differences.
+
 ## Options (like the FHEM attributes)
 
 whitelist_IDs, blacklist_IDs, maxMuMsgRepeat, doubleMsgCheck_IDs,
@@ -158,9 +194,9 @@ mit CC1101 an Arduino, ESP8266 oder ESP32) in Home Assistant nutzen, ohne FHEM.
 Die Funklogik steckt in [pysignalduino](https://github.com/steigerbalett/pysignalduino),
 einem Port des SIGNALduino-Moduls von FHEM: dieselben Protokolle, dieselben Ergebnisse.
 
-> **Stand: Beta, Phase 4 des Ports.** Funkmodule, Rohnachrichten, die Sensoren sowie Schalter,
-> Fernbedienungen und Klingeln der Module unten funktionieren. Die übrigen FHEM-Module folgen
-> (ab Phase 5); bis dahin stehen ihre Nachrichten als Ereignis zur Verfügung.
+> **Stand: Beta, Phase 5 des Ports.** Funkmodule, Rohnachrichten, die Sensoren, Schalter,
+> Fernbedienungen, Klingeln und Rollläden der Module unten funktionieren. Die übrigen FHEM-Module
+> folgen (ab Phase 6); bis dahin stehen ihre Nachrichten als Ereignis zur Verfügung.
 
 **Installation:** In HACS `https://github.com/steigerbalett/ha-signalduino-hub` als
 benutzerdefiniertes Repository (Typ Integration) hinzufügen, installieren, Home Assistant
@@ -213,6 +249,27 @@ mit diesem Modell an (FHEM `attr model`), das unbekannte Gerät bleibt für weit
 
 **An Rauchmelder wird nie gesendet.** FLAMINGO hat keinen Schalter; *Testalarm* wird abgelehnt,
 *Counterreset* setzt nur das Reading zurück.
+
+**Rollläden und Markisen:** SOMFY (RTS, Rolling Code; Rollläden, Markisen, Schalter,
+Fernbedienungen), Dooya (Protokoll 16), SD_Rojaflex (meldet seine Position), SD_Keeloq (JaroLift
+TDEF 2000, enjoy motors HS), Siro, Fernotron (Rademacher), KOPP_FC (nur Senden, wie in FHEM ohne
+autocreate). Je Rollladen: eine **Abdeckung** (öffnen, schließen, stopp) und ein Taster für jeden
+weiteren Befehl (prog, go-my, ...; deaktiviert). Mit den FHEM-Fahrzeit-Attributen
+`drive-down-time-to-100`, `drive-down-time-to-close`, `drive-up-time-to-open`,
+`drive-up-time-to-100` (Sekunden) wird die Position während der Fahrt geschätzt und eine Position
+kann angefahren werden: Home Assistant sendet den Stopp, wenn sie erreicht ist. Ohne sie ist nur
+offen/geschlossen bekannt. Der Optionen-Dialog prüft die Attribute wie FHEM. SOMFY
+`positionInverse 1` = Markise. Fernbedienungen von Rollläden haben das Ereignis *Taste gedrückt*.
+
+Rolling Code und Schlüssel von SOMFY, der Blockzähler von KOPP_FC und die Toggle-Zähler von
+Fernotron werden gespeichert, damit der Motor nach einem Neustart den nächsten Befehl nicht
+verwirft. Einen Somfy-Rollladen aus FHEM übernehmen: *Gerät per FHEM-define*, SOMFY
+`<Adresse> <enc_key> <rolling_code>` mit den Readings aus FHEM.
+
+**SD_Keeloq** braucht wie in FHEM die Herstellerschlüssel (`MasterLSB`, `MasterMSB`, Attribut
+`KeeLoq_NLF`); sie sind nicht Teil der Integration. **Siro und Fernotron:** Die FHEM-Module gibt es
+nicht unter einer freien Lizenz, deshalb sind es eigene Umsetzungen nach den dokumentierten
+Protokollen; Abweichungen bitte melden.
 
 **Optionen** wie die FHEM-Attribute: whitelist_IDs, blacklist_IDs, maxMuMsgRepeat,
 doubleMsgCheck_IDs, cc1101_frequency und *Neue Geräte automatisch hinzufügen*. Aus (Standard):

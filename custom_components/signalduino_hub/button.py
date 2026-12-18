@@ -10,7 +10,7 @@ from pysignalduino import devices
 
 from . import SignalduinoConfigEntry, is_device_entry
 from .const import CONF_MODULE
-from .control import DeviceControlEntity, async_setup_controls, controls
+from .control import DeviceControlEntity, async_setup_controls, device_controls
 
 
 async def async_setup_entry(
@@ -20,7 +20,7 @@ async def async_setup_entry(
         return
 
     def make(commands: list[str]) -> list[DeviceButton]:
-        found = controls(commands)
+        found = device_controls(hass, entry, commands)
         return [DeviceButton(entry, command, enabled=not found.main) for command in found.buttons]
 
     async_setup_controls(hass, entry, make, async_add_entities)

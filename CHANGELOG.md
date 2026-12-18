@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.1-beta.4
+
+Phase 5 of the port plan: shutters and drives (pysignalduino 0.4.0).
+
+- Devices of SOMFY, Dooya, SD_Rojaflex, SD_Keeloq, Siro, Fernotron and KOPP_FC.
+- New platform cover: open, close, stop; with the FHEM drive time attributes
+  also the position (estimated while moving, set position sends the stop on
+  time; the module timers now also run when they are due, not only every 5 s).
+- Writes of module timers are sent (the stop at the end of a move).
+- Saved across restarts: SOMFY rolling code/enc key, KOPP_FC block counter,
+  Fernotron toggle counters.
+- Device options are checked like FHEM's `attr` (AttrFn of the module).
+- Shutters get no switch; their remotes get the event *Button pressed*.
+
 ## 2026.12.1-beta.3
 
 Phase 4 of the port plan: switches, remotes and doorbells (pysignalduino 0.3.0).

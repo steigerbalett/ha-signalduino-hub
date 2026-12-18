@@ -380,6 +380,13 @@ class SignalduinoHubOptionsFlow(OptionsFlowWithReload):
             except ValueError:
                 errors[CONF_ATTRIBUTES] = "invalid_attribute"
             else:
+                try:
+                    # the module's AttrFn checks (drive times of a shutter, ...)
+                    attributes = devices.check_attributes(bus.context, entry.data[CONF_DEVICE_ID], attributes)
+                except DeviceError as err:
+                    errors[CONF_ATTRIBUTES] = "invalid_definition"
+                    placeholders["error"] = str(err)
+            if not errors:
                 if model := user_input.get(CONF_SELECT_MODEL):
                     try:
                         new = sd_ut.select_model(bus.context, entry.data[CONF_DEVICE_ID], model)

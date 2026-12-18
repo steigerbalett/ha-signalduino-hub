@@ -1,7 +1,8 @@
 """Devices that can be switched: which entities their FHEM set commands become.
 
-``on`` + ``off`` become a switch, with ``dim`` a light. Every other command
-is a button; next to a switch or light the buttons start disabled (an FS20
+``on`` + ``off`` become a switch, with ``dim`` a light. A shutter (SOMFY,
+Dooya, ...) becomes a cover instead, its open/close/stop/position commands are
+part of it. Every other command is a button; next to a switch or light the buttons start disabled (an FS20
 dimmer has 30 commands). Remotes, doorbells and switches also get an event
 entity that fires when the device itself sends (a button pressed on the
 remote), not when Home Assistant switched it.
@@ -17,7 +18,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
-from pysignalduino.devices import DeviceMessage
+from pysignalduino import devices
+from pysignalduino.devices import Cover, DeviceMessage
 
 from . import SignalduinoConfigEntry, get_bus
 from .const import CONF_DEVICE_ID, CONF_SEND_RADIO, SIGNAL_DEVICE_MESSAGE
@@ -38,6 +40,14 @@ EVENT_MODULES: dict[str, frozenset[str]] = {
     "SD_GT": frozenset({"on", "off"}),
     "SD_BELL": frozenset({"ring", "Alarm"}),
     "SD_RSL": frozenset({"on", "off"}),
+    # remotes of shutters: the button pressed (SOMFY remotes, Dooya, Siro, Rojaflex, KeeLoq, Fernotron input)
+    "SOMFY": frozenset({"on", "off", "stop", "go-my", "prog"}),
+    "Dooya": frozenset({"on", "off", "stop", "down", "prog"}),
+    "Siro": frozenset({"on", "off", "stop", "fav", "prog"}),
+    "SD_Rojaflex": frozenset({"up", "down", "stop", "savefav", "gotofav"}),
+    "SD_Keeloq": frozenset({"up", "down", "stop", "shade", "learn"}),
+    "Fernotron": frozenset({"up", "down", "stop", "sun-down", "sun-up", "set"}),
+    "KOPP_FC": frozenset({"on", "off", "stop", "up", "down"}),
 }
 EVENT_OTHER = "other"
 
@@ -47,13 +57,21 @@ class Controls:
     switch: bool
     light: bool
     buttons: tuple[str, ...]
+    cover: bool = False
 
     @property
     def main(self) -> bool:
-        return self.switch or self.light
+        return self.switch or self.light or self.cover
 
 
-def controls(commands: list[str]) -> Controls:
+# set commands that drive a cover to a position (with a number): part of the cover entity
+POSITION_COMMANDS = frozenset({"pos", "position", "pct"})
+
+
+def controls(commands: list[str], cover: Cover | None = None) -> Controls:
+    if cover is not None:
+        own = {cover.open_cmd, cover.close_cmd, cover.stop_cmd, *POSITION_COMMANDS}
+        return Controls(switch=False, light=False, buttons=tuple(c for c in commands if c not in own), cover=True)
     has_on_off = "on" in commands and "off" in commands
     light = has_on_off and "dim" in commands
     main = {"on", "off", "dim"} if has_on_off else set()
@@ -128,6 +146,14 @@ class DeviceControlEntity(Entity):
 
 def device_commands(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> list[str]:
     return get_bus(hass).commands(entry.data[CONF_DEVICE_ID])
+
+
+def device_cover(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> Cover | None:
+    return devices.cover(get_bus(hass).context, entry.data[CONF_DEVICE_ID])
+
+
+def device_controls(hass: HomeAssistant, entry: SignalduinoConfigEntry, commands: list[str]) -> Controls:
+    return controls(commands, device_cover(hass, entry))
 
 
 @callback
