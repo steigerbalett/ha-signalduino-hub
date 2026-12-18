@@ -9,10 +9,10 @@ a port of FHEM's SIGNALduino module: the same protocols and the same results.
 
 [Deutsch](#deutsch) below.
 
-> **State: beta, Phase 5 of the port.** Radios, raw messages, the sensors,
-> the switches, remotes and doorbells and the shutters of the modules below
-> work. The other FHEM modules follow (Phase 6 on); until then their messages
-> are available as event.
+> **State: beta, Phase 6 of the port.** Radios, raw messages, the sensors,
+> switches, remotes, doorbells, shutters, FHT thermostats and Wireless M-Bus
+> meters of the modules below work. Next: taking over devices from FHEM
+> (Phase 7) and more EU protocols (Phase 8).
 
 ## Install
 
@@ -151,6 +151,28 @@ from FHEM, enter the address with FHEM's readings `enc_key` and
 license, so these are own implementations from the documented protocols;
 please report differences.
 
+## Thermostats, window contacts and meters
+
+| FHEM module | Devices |
+|---|---|
+| FHT | ELV FHT80b room thermostats: **climate** entity |
+| CUL_FHTTK | ELV FHT80TF / FHT80TF-2 window contacts (receive only) |
+| WMBUS | Wireless M-Bus water, heat, gas and electricity meters (modes S, T, C) |
+| IFB | Funkbus / Instafunk remotes of Berker, Gira, Jung (own module, receive only) |
+
+**FHT80b:** current and target temperature, preset auto/manual, *off* =
+`desired-temp off`; valve opening (`actuator`), window and low temperature as
+own entities. The target temperature changes once the FHT80b confirms it by
+radio (as in FHEM), which can take some minutes. The other FHT settings
+(week programme, day/night temperature) are diagnostic entities; set them
+with the action `send_command` (for example `day-temp 21.5`).
+
+**Wireless M-Bus:** set the radio to `WMBus_S` or `WMBus_T` (rfmode in
+FHEM; an ESP SIGNALduino is needed). Encrypted meters need the device option
+`AESkey <32 hex digits>` (from the supplier). `volume` and `energy` become
+meter sensors, each data block a sensor `<n>_value`, its description is
+diagnostic. AES keys are left out of the diagnostics download.
+
 ## Options (like the FHEM attributes)
 
 whitelist_IDs, blacklist_IDs, maxMuMsgRepeat, doubleMsgCheck_IDs,
@@ -194,9 +216,9 @@ mit CC1101 an Arduino, ESP8266 oder ESP32) in Home Assistant nutzen, ohne FHEM.
 Die Funklogik steckt in [pysignalduino](https://github.com/steigerbalett/pysignalduino),
 einem Port des SIGNALduino-Moduls von FHEM: dieselben Protokolle, dieselben Ergebnisse.
 
-> **Stand: Beta, Phase 5 des Ports.** Funkmodule, Rohnachrichten, die Sensoren, Schalter,
-> Fernbedienungen, Klingeln und Rollläden der Module unten funktionieren. Die übrigen FHEM-Module
-> folgen (ab Phase 6); bis dahin stehen ihre Nachrichten als Ereignis zur Verfügung.
+> **Stand: Beta, Phase 6 des Ports.** Funkmodule, Rohnachrichten, Sensoren, Schalter,
+> Fernbedienungen, Klingeln, Rollläden, FHT-Thermostate und Wireless-M-Bus-Zähler der Module unten
+> funktionieren. Als Nächstes: Geräte aus FHEM übernehmen (Phase 7) und weitere EU-Protokolle (Phase 8).
 
 **Installation:** In HACS `https://github.com/steigerbalett/ha-signalduino-hub` als
 benutzerdefiniertes Repository (Typ Integration) hinzufügen, installieren, Home Assistant
@@ -265,6 +287,14 @@ Rolling Code und Schlüssel von SOMFY, der Blockzähler von KOPP_FC und die Togg
 Fernotron werden gespeichert, damit der Motor nach einem Neustart den nächsten Befehl nicht
 verwirft. Einen Somfy-Rollladen aus FHEM übernehmen: *Gerät per FHEM-define*, SOMFY
 `<Adresse> <enc_key> <rolling_code>` mit den Readings aus FHEM.
+
+**Thermostate, Fensterkontakte, Zähler:** FHT (FHT80b, als **Klima**-Entität: Ist- und Solltemperatur,
+Voreinstellung auto/manual, *aus* = `desired-temp off`; Ventilöffnung, Fenster und Kältewarnung als
+eigene Entitäten; die Solltemperatur ändert sich erst, wenn das FHT80b sie per Funk bestätigt), CUL_FHTTK
+(FHT80TF-Fensterkontakte, nur Empfang), WMBUS (Wireless-M-Bus-Zähler für Wasser, Wärme, Gas und Strom,
+Modi S, T, C; Funkmodul auf `WMBus_S` oder `WMBus_T`, ein ESP-SIGNALduino ist nötig; verschlüsselte
+Zähler brauchen die Geräteoption `AESkey <32 Hex-Ziffern>`), IFB (Funkbus/Instafunk von Berker, Gira,
+Jung; eigenes Modul, nur Empfang). AES- und KeeLoq-Schlüssel stehen nicht im Diagnose-Download.
 
 **SD_Keeloq** braucht wie in FHEM die Herstellerschlüssel (`MasterLSB`, `MasterMSB`, Attribut
 `KeeLoq_NLF`); sie sind nicht Teil der Integration. **Siro und Fernotron:** Die FHEM-Module gibt es

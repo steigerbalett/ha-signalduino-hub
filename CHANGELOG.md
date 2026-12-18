@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026.12.1-beta.5
+
+Phase 6 of the port plan: thermostats and meters (pysignalduino 0.5.0).
+
+- Devices of FHT, CUL_FHTTK, WMBUS and IFB (Funkbus).
+- New platform climate: FHT80b (target temperature, preset auto/manual, off).
+- FHT valve, window, low temperature and battery as entities, the other FHT
+  readings as disabled diagnostic entities. FHT and WMBUS get no buttons.
+- WMBUS: `volume` as water/gas/volume meter, `energy`, each data block's value;
+  device option `AESkey` for encrypted meters (checked like FHEM).
+- Diagnostics leave out AES and KeeLoq keys (also those of phase 5 devices).
+- Sensors read numbers with a percent sign (`35%`).
+
 ## 2026.12.1-beta.4
 
 Phase 5 of the port plan: shutters and drives (pysignalduino 0.4.0).

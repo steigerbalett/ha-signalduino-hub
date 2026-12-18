@@ -13,6 +13,7 @@ from homeassistant.const import (
     DEGREE,
     LIGHT_LUX,
     PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     UV_INDEX,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
@@ -115,10 +116,12 @@ KNOWN: dict[str, ValueKind] = {
         device_class=SensorDeviceClass.CURRENT, unit=UnitOfElectricCurrent.AMPERE, state_class=MEASUREMENT
     ),
     "power": ValueKind(device_class=SensorDeviceClass.POWER, unit=UnitOfPower.WATT, state_class=MEASUREMENT),
-    "energy": ValueKind(
-        device_class=SensorDeviceClass.ENERGY,
-        unit=UnitOfEnergy.KILO_WATT_HOUR,
-        state_class=SensorStateClass.TOTAL_INCREASING,
+    "energy": (
+        KNOWN_ENERGY := ValueKind(
+            device_class=SensorDeviceClass.ENERGY,
+            unit=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+        )
     ),
     "frequency": ValueKind(
         device_class=SensorDeviceClass.FREQUENCY, unit=UnitOfFrequency.HERTZ, state_class=MEASUREMENT
@@ -253,7 +256,50 @@ _BY_MODULE: dict[str, dict[str, ValueKind]] = {
         )
         for module in ("SOMFY", "Dooya", "Siro", "SD_Rojaflex", "SD_Keeloq", "Fernotron", "KOPP_FC")
     },
+    # FHT80b: the thermostat is the climate entity; valve opening, window and warnings as entities
+    "FHT": {
+        "temperature": _TEMPERATURE,
+        "actuator": ValueKind(unit=PERCENTAGE, state_class=MEASUREMENT, named=True),
+        "window": ValueKind(binary=True, device_class=BinarySensorDeviceClass.WINDOW, on_values=("open",)),
+        "windowsensor": ValueKind(
+            binary=True, device_class=BinarySensorDeviceClass.PROBLEM, on_values=("fault",), named=True
+        ),
+        "lowtemp": ValueKind(binary=True, device_class=BinarySensorDeviceClass.COLD, on_values=("warn",)),
+        "batteryState": _BATTERY_LOW,
+        "battery": _DIAGNOSTIC,  # the same as batteryState
+        "warnings": ValueKind(named=True, diagnostic=True),
+        **{
+            f"actuator{n}": ValueKind(unit=PERCENTAGE, state_class=MEASUREMENT, named=True, enabled=False)
+            for n in range(1, 9)
+        },
+    },
+    "CUL_FHTTK": {
+        "Window": ValueKind(binary=True, device_class=BinarySensorDeviceClass.WINDOW, on_values=("open",)),
+        "batteryState": _BATTERY_LOW,
+    },
+    "IFB": {"batteryState": _BATTERY_LOW},
+    "WMBUS": {
+        "energy": KNOWN_ENERGY,
+        "batteryState": _BATTERY_LOW,
+        "RSSI": ValueKind(
+            device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+            unit=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+            state_class=MEASUREMENT,
+            diagnostic=True,
+            enabled=False,
+        ),
+    },
 }
+# readings of these modules not listed above: diagnostic, disabled (FHT has 60 settings, WMBUS a few per data block)
+_MODULE_DEFAULT: dict[str, ValueKind] = {"FHT": _DIAGNOSTIC, "CUL_FHTTK": _DIAGNOSTIC, "IFB": _DIAGNOSTIC}
+# WMBUS: the value of each data block is a sensor (number or text), its description diagnostic
+_WMBUS_VALUE = re.compile(r"\d+_value|\d+_VIF_.+_value")
+# WMBUS DeviceType (the 2nd part of the model MAN_type_version) -> what "volume" measures
+_WMBUS_WATER_TYPES = frozenset({6, 7, 0x15, 0x16, 0x17})
+_WMBUS_GAS_TYPES = frozenset({3})
+
+
+_LEADING_NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?=\s*%$)")
 
 
 def is_hidden(name: str) -> bool:
@@ -261,11 +307,35 @@ def is_hidden(name: str) -> bool:
     return name.startswith(".")
 
 
+def _wmbus_kind(name: str, model: str | None) -> ValueKind:
+    if name == "volume":
+        try:
+            device_type = int(str(model).split("_")[1])
+        except (IndexError, ValueError):
+            device_type = -1
+        if device_type in _WMBUS_WATER_TYPES:
+            device_class = SensorDeviceClass.WATER
+        elif device_type in _WMBUS_GAS_TYPES:
+            device_class = SensorDeviceClass.GAS
+        else:
+            device_class = SensorDeviceClass.VOLUME
+        return ValueKind(
+            device_class=device_class, unit=UnitOfVolume.CUBIC_METERS, state_class=SensorStateClass.TOTAL_INCREASING
+        )
+    if _WMBUS_VALUE.fullmatch(name):
+        return ValueKind(named=True)
+    return _DIAGNOSTIC
+
+
 def value_kind(name: str, unit: str | None, module: str | None = None, model: str | None = None) -> ValueKind:
     if module == "CUL_EM" and (kind := _CUL_EM.get(model or "", {}).get(name)) is not None:
         return kind
     if (kind := _BY_MODULE.get(module or "", {}).get(name)) is not None:
         return kind
+    if module == "WMBUS" and name != "state":
+        return _wmbus_kind(name, model)
+    if module in _MODULE_DEFAULT and name not in KNOWN:
+        return _MODULE_DEFAULT[module]
     kind = KNOWN.get(name)
     if kind is not None:
         return kind
@@ -282,7 +352,9 @@ def native_value(kind: ValueKind, value: Any) -> Any:
     try:
         return float(value)
     except (TypeError, ValueError):
-        return None
+        # "35%" (FHT actuator); a text without a leading number ("syncnow") has no value
+        match = _LEADING_NUMBER.match(str(value))
+        return float(match.group(0)) if match else None
 
 
 def is_on(kind: ValueKind, value: Any) -> bool:

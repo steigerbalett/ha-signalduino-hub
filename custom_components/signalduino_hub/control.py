@@ -22,7 +22,7 @@ from pysignalduino import devices
 from pysignalduino.devices import Cover, DeviceMessage
 
 from . import SignalduinoConfigEntry, get_bus
-from .const import CONF_DEVICE_ID, CONF_SEND_RADIO, SIGNAL_DEVICE_MESSAGE
+from .const import CONF_DEVICE_ID, CONF_MODULE, CONF_SEND_RADIO, SIGNAL_DEVICE_MESSAGE
 from .entity import device_device_info
 
 _DIM_LEVEL = re.compile(r"dim(\d+)%")
@@ -48,6 +48,8 @@ EVENT_MODULES: dict[str, frozenset[str]] = {
     "SD_Keeloq": frozenset({"up", "down", "stop", "shade", "learn"}),
     "Fernotron": frozenset({"up", "down", "stop", "sun-down", "sun-up", "set"}),
     "KOPP_FC": frozenset({"on", "off", "stop", "up", "down"}),
+    # Funkbus remotes (receive only): action of the button
+    "IFB": frozenset({"on", "off", "stop", "scene"}),
 }
 EVENT_OTHER = "other"
 
@@ -152,7 +154,14 @@ def device_cover(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> Cover | 
     return devices.cover(get_bus(hass).context, entry.data[CONF_DEVICE_ID])
 
 
+# modules whose commands need values and belong to an entity of their own (FHT: climate) or to nothing
+# (WMBUS rawmsg): no switch and no buttons
+OWN_ENTITY_MODULES = frozenset({"FHT", "WMBUS"})
+
+
 def device_controls(hass: HomeAssistant, entry: SignalduinoConfigEntry, commands: list[str]) -> Controls:
+    if entry.data[CONF_MODULE] in OWN_ENTITY_MODULES:
+        return Controls(switch=False, light=False, buttons=())
     return controls(commands, device_cover(hass, entry))
 
 

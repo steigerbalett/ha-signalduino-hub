@@ -15,6 +15,8 @@ from . import SignalduinoConfigEntry, get_bus
 from .const import CONF_DEVICE_ID, CONF_SERIAL_PORT
 
 TO_REDACT = {CONF_HOST, CONF_SERIAL_PORT}
+# device attributes that are keys: WMBUS AES key, the KeeLoq manufacturer keys
+SECRET_ATTRIBUTES = {"AESkey", "MasterLSB", "MasterMSB", "KeeLoq_NLF"}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> dict[str, Any]:
@@ -22,7 +24,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Signald
         "entry": {
             "title": entry.title,
             "data": async_redact_data(dict(entry.data), TO_REDACT),
-            "options": dict(entry.options),
+            "options": async_redact_data(dict(entry.options), SECRET_ATTRIBUTES),
         },
         "library": {
             "pysignalduino": pysignalduino.__version__,
@@ -31,7 +33,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Signald
     }
     hub = entry.runtime_data
     if hub is None:  # a device entry: FHEM's "list <device>"
-        result["device"] = get_bus(hass).device_values(entry.data[CONF_DEVICE_ID])
+        result["device"] = async_redact_data(get_bus(hass).device_values(entry.data[CONF_DEVICE_ID]), SECRET_ATTRIBUTES)
         return result
     sd = hub.sd
     info = asdict(sd.info)
