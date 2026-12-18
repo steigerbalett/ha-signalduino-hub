@@ -1,4 +1,4 @@
-"""Services: send_raw, send_msg, get, set_cc1101 (admin only)."""
+"""Services: send_raw, send_msg, get, set_cc1101, send_command (admin only)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 from pysignalduino import SendError, SignalduinoError
 from pysignalduino.cc1101 import BANDWIDTHS, PATABLE, CC1101Error
@@ -21,6 +21,7 @@ SERVICE_SEND_RAW = "send_raw"
 SERVICE_SEND_MSG = "send_msg"
 SERVICE_GET = "get"
 SERVICE_SET_CC1101 = "set_cc1101"
+SERVICE_SEND_COMMAND = "send_command"
 
 ATTR_COMMAND = "command"
 ATTR_MESSAGE = "message"
@@ -35,6 +36,9 @@ ATTR_DEVIATION = "deviation"
 ATTR_REGISTERS = "registers"
 ATTR_RFMODE = "rfmode"
 ATTR_TEMPORARY = "temporary"
+ATTR_DEVICE_ID = "device_id"
+ATTR_ARGUMENTS = "arguments"
+ATTR_RADIO = "radio"
 
 GET_COMMANDS = ["version", "freeram", "uptime", "cmds", "ping", "config", "ccconf", "ccreg", "ccpatable"]
 
@@ -64,8 +68,34 @@ SET_CC1101_SCHEMA = vol.Schema(
 )
 
 
+SEND_COMMAND_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): cv.string,
+        vol.Required(ATTR_COMMAND): vol.All(cv.string, vol.Length(min=1, max=100)),
+        vol.Optional(ATTR_ARGUMENTS, default=[]): vol.All(cv.ensure_list, [vol.All(cv.string, vol.Length(max=100))]),
+        vol.Optional(ATTR_RADIO): cv.string,
+    }
+)
+
+
+def _device_id(hass: HomeAssistant, device_registry_id: str) -> str:
+    """Our device id (FHEM's name) of a Home Assistant device."""
+    device = dr.async_get(hass).async_get(device_registry_id)
+    ids = [ident for domain, ident in device.identifiers if domain == DOMAIN] if device is not None else []
+    if not ids:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="unknown_device",
+            translation_placeholders={"device": device_registry_id},
+        )
+    return ids[0]
+
+
 def _hub(hass: HomeAssistant, call: ServiceCall) -> RadioHub:
-    entry_id = call.data[ATTR_CONFIG_ENTRY_ID]
+    return _radio(hass, call.data[ATTR_CONFIG_ENTRY_ID])
+
+
+def _radio(hass: HomeAssistant, entry_id: str) -> RadioHub:
     entry = hass.config_entries.async_get_entry(entry_id)
     if entry is None or entry.domain != DOMAIN or entry.data.get(CONF_KIND) == KIND_DEVICE:
         raise ServiceValidationError(
@@ -148,7 +178,26 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise _error(err) from err
         return result
 
+    async def send_command(call: ServiceCall) -> ServiceResponse:
+        from . import get_bus
+
+        radio = None
+        if ATTR_RADIO in call.data:
+            radio = _radio(hass, call.data[ATTR_RADIO]).title
+        sent = await get_bus(hass).async_send(
+            _device_id(hass, call.data[ATTR_DEVICE_ID]), call.data[ATTR_COMMAND], call.data[ATTR_ARGUMENTS], radio
+        )
+        return {"commands": sent}
+
     async_register_admin_service(hass, DOMAIN, SERVICE_SEND_RAW, send_raw, SEND_RAW_SCHEMA)
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SEND_COMMAND,
+        send_command,
+        SEND_COMMAND_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     async_register_admin_service(
         hass, DOMAIN, SERVICE_SEND_MSG, send_msg, SEND_MSG_SCHEMA, supports_response=SupportsResponse.OPTIONAL
     )

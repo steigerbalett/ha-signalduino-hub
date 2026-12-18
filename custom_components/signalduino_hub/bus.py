@@ -26,13 +26,15 @@ from typing import Any
 
 from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_INTEGRATION_DISCOVERY
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
-from pysignalduino import DecodedMessage, devices
-from pysignalduino.devices import DeviceContext, DeviceMessage, Reading
+from pysignalduino import DecodedMessage, SendError, SignalduinoError, devices
+from pysignalduino.devices import DeviceContext, DeviceError, DeviceMessage, Reading
 
 from .const import (
+    CONF_DEFINITION,
     CONF_DEVICE_ID,
     CONF_KIND,
     CONF_MODEL,
@@ -86,6 +88,9 @@ class MessageBus:
         self._saved: dict[str, Any] = {}
         self._unsub_timer: CALLBACK_TYPE | None = None
         self._last_prune = 0.0
+        self.radios: dict[str, Any] = {}  # title -> RadioHub (no import: hub imports the bus)
+        self.last_radio: dict[str, str] = {}  # device id -> title of the radio that heard it first, last time
+        self._define_attributes: dict[str, dict[str, str]] = {}  # attributes FHEM's define set (model, ...)
 
     async def async_load(self) -> None:
         """Read the saved readings and start the module timers."""
@@ -100,14 +105,33 @@ class MessageBus:
             self._unsub_timer = None
 
     @callback
-    def async_add_device(self, device_id: str, module: str, attributes: dict[str, str]) -> None:
+    def register_radio(self, hub: Any) -> None:
+        self.radios[hub.title] = hub
+
+    @callback
+    def unregister_radio(self, hub: Any) -> None:
+        if self.radios.get(hub.title) is hub:
+            del self.radios[hub.title]
+
+    @callback
+    def async_add_device(
+        self, device_id: str, module: str, attributes: dict[str, str], definition: str | None = None
+    ) -> None:
         """A device entry is set up: FHEM's define with the entry's attributes and the saved readings."""
         record = self.context.get(device_id)
         if record is None or record.module != module:
-            record = self.context.define(device_id, module)
+            record = None
+            if definition:
+                try:
+                    record = devices.define(self.context, module, definition)
+                except DeviceError as err:
+                    _LOGGER.warning("%s: define %s %s failed: %s", device_id, module, definition, err)
+            if record is None or record.device_id != device_id:
+                record = self.context.define(device_id, module)
             for name, (value, when) in self._saved.get(device_id, {}).get("readings", {}).items():
                 record.readings[name] = Reading(value, when)
-        record.attributes = dict(attributes)
+        defaults = self._define_attributes.setdefault(device_id, dict(record.attributes))
+        record.attributes = {**defaults, **attributes}
         self._added.add(device_id)
 
     @callback
@@ -119,7 +143,64 @@ class MessageBus:
         self._seen.pop(device_id, None)
         self._offered.discard(device_id)
         self.last_device_message.pop(device_id, None)
+        self.last_radio.pop(device_id, None)
+        self._define_attributes.pop(device_id, None)
         self._store.async_delay_save(self._data_to_save, SAVE_DELAY)
+
+    def commands(self, device_id: str) -> list[str]:
+        """FHEM's ``set <device> ?``: the commands of the device (empty for sensors)."""
+        return devices.set_commands(self.context, device_id)
+
+    def _send_radio(self, device_id: str, wanted: str | None) -> Any:
+        """The radio that sends: the chosen one, else the one that heard the device last, else any."""
+        available = {title: hub for title, hub in self.radios.items() if hub.available}
+        for title in (wanted, self.last_radio.get(device_id)):
+            if title and title in available:
+                return available[title]
+        if wanted:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="radio_not_connected",
+                translation_placeholders={"radio": wanted},
+            )
+        if not available:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_radio")
+        return next(iter(available.values()))
+
+    async def async_send(
+        self, device_id: str, command: str, args: list[str] | None = None, radio: str | None = None
+    ) -> list[str]:
+        """FHEM's ``set <device> <command> <args>``: send it and update the device. Returns the firmware commands."""
+        record = self.context.get(device_id)
+        if record is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_device",
+                translation_placeholders={"device": device_id},
+            )
+        hub = self._send_radio(device_id, radio) if devices.can_send(record.module) else None
+        try:
+            result = devices.set_device(self.context, device_id, command, *(args or []))
+        except DeviceError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"error": str(err)}
+            ) from err
+        sent: list[str] = []
+        for write in result.writes:
+            assert hub is not None
+            try:
+                answer = hub.sd.write(write.fn, write.msg)
+            except (SendError, SignalduinoError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="command_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+            sent.append(answer or write.msg)
+            _LOGGER.debug("%s: set %s %s -> %s", hub.title, device_id, command, answer)
+        for message in (result.message, *result.others):
+            self._device_message(message, auto_add=False)
+        return sent
 
     def _data_to_save(self) -> dict[str, Any]:
         for device_id in self._added:
@@ -182,6 +263,7 @@ class MessageBus:
             },
         )
         for device in devices.decode(msg, self.context):
+            self.last_radio[device.device_id] = radio
             self._device_message(device, auto_add)
         return True
 
@@ -213,10 +295,16 @@ class MessageBus:
                     CONF_PROTOCOL: device.protocol_id,
                     "auto_add": auto_add,
                     "values": self._value_names(device),
+                    CONF_DEFINITION: self._definition(device.device_id),
                 },
             ),
             eager_start=True,
         )
+
+    def _definition(self, device_id: str) -> str | None:
+        record = self.context.get(device_id)
+        definition = record.internals.get("DEF") if record is not None else None
+        return str(definition) if definition else None
 
     def _value_names(self, device: DeviceMessage) -> dict[str, str | None]:
         """All readings the device has so far (the offering message may carry only the changed ones)."""

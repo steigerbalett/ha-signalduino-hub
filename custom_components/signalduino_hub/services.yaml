@@ -111,3 +111,25 @@ set_cc1101:
       default: false
       selector:
         boolean:
+
+send_command:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: signalduino_hub
+    command:
+      required: true
+      example: "on-for-timer"
+      selector:
+        text:
+    arguments:
+      example: "60"
+      selector:
+        text:
+          multiple: true
+    radio:
+      selector:
+        config_entry:
+          integration: signalduino_hub

@@ -4,7 +4,8 @@
       "connection": { "default": "mdi:lan-connect", "state": { "off": "mdi:lan-disconnect" } }
     },
     "event": {
-      "unknown_message": { "default": "mdi:radio-tower" }
+      "unknown_message": { "default": "mdi:radio-tower" },
+      "button_press": { "default": "mdi:gesture-tap-button" }
     },
     "sensor": {
       "firmware": { "default": "mdi:chip" },
@@ -19,6 +20,7 @@
     "send_raw": { "service": "mdi:console-line" },
     "send_msg": { "service": "mdi:send" },
     "get": { "service": "mdi:help-network-outline" },
-    "set_cc1101": { "service": "mdi:tune-vertical" }
+    "set_cc1101": { "service": "mdi:tune-vertical" },
+    "send_command": { "service": "mdi:remote" }
   }
 }

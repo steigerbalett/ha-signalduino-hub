@@ -7,12 +7,19 @@ import logging
 import re
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
+from homeassistant.config_entries import (
+    SOURCE_INTEGRATION_DISCOVERY,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from pysignalduino import Signalduino, SignalduinoError, devices
+from pysignalduino.devices import DeviceContext, DeviceError, sd_ut
 import voluptuous as vol
 
 from .const import (
@@ -22,6 +29,7 @@ from .const import (
     CONF_BLACKLIST,
     CONF_CC1101_FREQUENCY,
     CONF_CONNECTION,
+    CONF_DEFINITION,
     CONF_DEVICE_ID,
     CONF_DOUBLE_MSG_CHECK_IDS,
     CONF_KIND,
@@ -30,6 +38,8 @@ from .const import (
     CONF_MODULE,
     CONF_PROTOCOL,
     CONF_RADIO,
+    CONF_SELECT_MODEL,
+    CONF_SEND_RADIO,
     CONF_SERIAL_PORT,
     CONF_VALUES,
     CONF_WHITELIST,
@@ -48,6 +58,8 @@ from .const import (
 from .hub import transport_from_data
 
 _LOGGER = logging.getLogger(__name__)
+
+SEND_RADIO_AUTO = "auto"  # the radio that heard the device last
 
 
 class CannotConnect(Exception):
@@ -109,7 +121,7 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
     # -- radios ----------------------------------------------------------
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="user", menu_options=["tcp", "serial"])
+        return self.async_show_menu(step_id="user", menu_options=["tcp", "serial", "device_add"])
 
     async def _async_create_radio(self, data: dict[str, Any], title: str) -> ConfigFlowResult:
         return self.async_create_entry(title=title, data={CONF_KIND: KIND_RADIO, **data})
@@ -218,6 +230,45 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
 
     # -- devices ---------------------------------------------------------
 
+    async def async_step_device_add(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """A device by its FHEM define, for switches that only receive (nothing to discover)."""
+        errors: dict[str, str] = {}
+        placeholders = {"error": ""}
+        if user_input is not None:
+            module = user_input[CONF_MODULE]
+            definition = " ".join(str(user_input[CONF_DEFINITION]).split())
+            try:
+                record = devices.define(DeviceContext(), module, definition)
+            except DeviceError as err:
+                errors[CONF_DEFINITION] = "invalid_definition"
+                placeholders["error"] = str(err)
+            else:
+                await self.async_set_unique_id(record.device_id)
+                self._abort_if_unique_id_configured()
+                self._discovered = {
+                    CONF_DEVICE_ID: record.device_id,
+                    CONF_MODULE: module,
+                    CONF_MODEL: str(record.attr("model") or module),
+                    CONF_PROTOCOL: "",
+                    CONF_DEFINITION: definition,
+                }
+                return self._async_create_device()
+        modules = [m for m in devices.modules() if devices.can_send(m)]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_MODULE): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=modules, mode=selector.SelectSelectorMode.DROPDOWN)
+                ),
+                vol.Required(CONF_DEFINITION): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="device_add",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
     async def async_step_integration_discovery(self, discovery_info: dict[str, Any]) -> ConfigFlowResult:
         """A radio received a device that has no entry: offer it, or add it if auto add is on."""
         if discovery_info.get(CONF_KIND) != KIND_DEVICE:
@@ -242,6 +293,7 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_MODEL: info[CONF_MODEL],
                 CONF_PROTOCOL: info[CONF_PROTOCOL],
                 CONF_VALUES: dict(info.get("values") or {}),
+                CONF_DEFINITION: info.get(CONF_DEFINITION),
             },
         )
 
@@ -314,29 +366,92 @@ class SignalduinoHubOptionsFlow(OptionsFlowWithReload):
         return self.async_show_form(step_id="init", data_schema=schema)
 
     async def async_step_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        from . import get_bus
+
         errors: dict[str, str] = {}
+        placeholders = {"error": ""}
         entry = self.config_entry
+        module = entry.data[CONF_MODULE]
+        bus = get_bus(self.hass)
+        models = self._selectable_models(bus.context, entry)
         if user_input is not None:
             try:
                 attributes = parse_attributes(user_input.get(CONF_ATTRIBUTES, ""))
             except ValueError:
                 errors[CONF_ATTRIBUTES] = "invalid_attribute"
             else:
-                return self.async_create_entry(data={**entry.options, CONF_ATTRIBUTES: attributes})
-        module = entry.data[CONF_MODULE]
-        schema = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_ATTRIBUTES, default=format_attributes(dict(entry.options.get(CONF_ATTRIBUTES, {})))
-                ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
-            }
-        )
+                if model := user_input.get(CONF_SELECT_MODEL):
+                    try:
+                        new = sd_ut.select_model(bus.context, entry.data[CONF_DEVICE_ID], model)
+                    except DeviceError as err:
+                        errors[CONF_SELECT_MODEL] = "invalid_definition"
+                        placeholders["error"] = str(err)
+                    else:
+                        self._offer(new.device_id, model, str(new.internals.get("DEF", "")))
+                if not errors:
+                    options = {**entry.options, CONF_ATTRIBUTES: attributes}
+                    radio = user_input.get(CONF_SEND_RADIO, SEND_RADIO_AUTO)
+                    options[CONF_SEND_RADIO] = "" if radio == SEND_RADIO_AUTO else radio
+                    return self.async_create_entry(data=options)
+        fields: dict[Any, Any] = {
+            vol.Optional(
+                CONF_ATTRIBUTES, default=format_attributes(dict(entry.options.get(CONF_ATTRIBUTES, {})))
+            ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+        }
+        if devices.can_send(module):
+            radios = sorted(e.title for e in self.hass.config_entries.async_entries(DOMAIN) if not _is_device(e))
+            current = entry.options.get(CONF_SEND_RADIO) or SEND_RADIO_AUTO
+            fields[vol.Optional(CONF_SEND_RADIO, default=current)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[SEND_RADIO_AUTO, *radios],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                    translation_key=CONF_SEND_RADIO,
+                )
+            )
+        if models:
+            fields[vol.Optional(CONF_SELECT_MODEL)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=models, mode=selector.SelectSelectorMode.DROPDOWN)
+            )
+        placeholders.update(module=module, define_params=", ".join(devices.define_params(module)) or "-")
         return self.async_show_form(
-            step_id="device",
-            data_schema=schema,
-            errors=errors,
-            description_placeholders={
-                "module": module,
-                "define_params": ", ".join(devices.define_params(module)) or "-",
-            },
+            step_id="device", data_schema=vol.Schema(fields), errors=errors, description_placeholders=placeholders
         )
+
+    @staticmethod
+    def _selectable_models(context: DeviceContext, entry: ConfigEntry) -> list[str]:
+        """SD_UT device unknown_please_select_model: the models that fit its last message."""
+        if entry.data[CONF_MODULE] != sd_ut.MODULE or entry.data[CONF_DEVICE_ID] != sd_ut.UNKNOWN:
+            return []
+        record = context.get(sd_ut.UNKNOWN)
+        last = str(record.internals.get("lastMSG", "")) if record is not None else ""
+        if not last or last == "no data":
+            return []
+        return sorted(
+            name
+            for name, entry_ in sd_ut.models().items()
+            if name != "unknown" and len(last) in entry_.get("hex_length", [])
+        )
+
+    def _offer(self, device_id: str, model: str, definition: str) -> None:
+        """The device of the chosen model: added at once (the user asked for it)."""
+        self.hass.async_create_task(
+            self.hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_INTEGRATION_DISCOVERY},
+                data={
+                    CONF_KIND: KIND_DEVICE,
+                    CONF_DEVICE_ID: device_id,
+                    CONF_MODULE: sd_ut.MODULE,
+                    CONF_MODEL: model,
+                    CONF_PROTOCOL: self.config_entry.data.get(CONF_PROTOCOL, ""),
+                    "auto_add": True,
+                    "values": {},
+                    CONF_DEFINITION: definition,
+                },
+            ),
+            eager_start=True,
+        )
+
+
+def _is_device(entry: ConfigEntry) -> bool:
+    return entry.data.get(CONF_KIND) == KIND_DEVICE

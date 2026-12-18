@@ -88,9 +88,11 @@ class RadioHub:
         return self.sd.state == DeviceState.INITIALIZED
 
     async def async_start(self) -> None:
+        self.bus.register_radio(self)
         await self.sd.start()
 
     async def async_stop(self) -> None:
+        self.bus.unregister_radio(self)
         await self.sd.stop()
 
     def messages_per_minute(self) -> int:

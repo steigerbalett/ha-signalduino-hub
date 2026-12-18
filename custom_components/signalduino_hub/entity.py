@@ -35,7 +35,7 @@ def device_device_info(entry: ConfigEntry) -> DeviceInfo:
         name=entry.title,
         manufacturer=data[CONF_MODULE],
         model=data[CONF_MODEL],
-        model_id=f"Protocol {data[CONF_PROTOCOL]}",
+        model_id=f"Protocol {data[CONF_PROTOCOL]}" if data.get(CONF_PROTOCOL) else None,
         serial_number=data[CONF_DEVICE_ID],
     )
 

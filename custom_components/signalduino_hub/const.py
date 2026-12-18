@@ -24,6 +24,12 @@ CONF_PROTOCOL: Final = "protocol"
 CONF_VALUES: Final = "values"  # value name -> unit, seen so far (entities are created from it)
 # entry.options of a device: FHEM attributes ("corr1" -> "0.5"), incl. the words of FHEM's define
 CONF_ATTRIBUTES: Final = "attributes"
+# entry.data of a device: FHEM's define after the module name ("F0FFFFFF0F 0F F0"), for modules that send
+CONF_DEFINITION: Final = "definition"
+# entry.options of a device: the radio that sends (title); empty = the radio that heard the device last
+CONF_SEND_RADIO: Final = "send_radio"
+# options flow of the SD_UT device unknown_please_select_model: FHEM's attr model
+CONF_SELECT_MODEL: Final = "select_model"
 
 # entry.options of a radio (FHEM attributes)
 CONF_WHITELIST: Final = "whitelist"

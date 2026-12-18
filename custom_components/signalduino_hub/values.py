@@ -153,6 +153,14 @@ for _name in [
     "dcfStatus",
     "cum_day",
     "cum_month",
+    # switches and remotes (IT, SD_GT, SD_UT)
+    "protocol",
+    "unit",
+    "group",
+    "Version",
+    "SystemCode",
+    "bit0",
+    "LastAction",
 ]:
     KNOWN[_name] = _DIAGNOSTIC
 
@@ -188,6 +196,36 @@ _CUL_EM: dict[str, dict[str, ValueKind]] = {
 }
 _CUL_EM["EMEM"] = _CUL_EM["EMWZ"]
 
+# readings whose meaning depends on the module
+_BY_MODULE: dict[str, dict[str, ValueKind]] = {
+    # smoke alarms: state Alarm / no Alarm
+    "FLAMINGO": {
+        "state": ValueKind(binary=True, device_class=BinarySensorDeviceClass.SMOKE, on_values=("Alarm",)),
+        "alarmcounter": ValueKind(state_class=SensorStateClass.TOTAL_INCREASING, named=True),
+        "lastReceive_ID": _DIAGNOSTIC,
+    },
+    "PCA301": {
+        "consumption": ValueKind(
+            device_class=SensorDeviceClass.ENERGY,
+            unit=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            named=True,
+        ),
+    },
+    "RFXX10REC": {
+        "Window": ValueKind(binary=True, device_class=BinarySensorDeviceClass.WINDOW, on_values=("Open",)),
+        "statechange": _DIAGNOSTIC,
+        "delay": _DIAGNOSTIC,
+    },
+    # the codes SD_GT learned for sending
+    "SD_GT": dict.fromkeys(("LearnCodes", "CodesOn", "CodesOff", "SendCode", "SystemCodeDec"), _DIAGNOSTIC),
+    # the state of these devices is the switch, light or event entity
+    **{
+        module: {"dim": _DIAGNOSTIC, "lastDimValue": _DIAGNOSTIC, "rollingCode": _DIAGNOSTIC}
+        for module in ("IT", "FS20", "FS10", "SD_UT", "SD_RSL", "SD_BELL")
+    },
+}
+
 
 def is_hidden(name: str) -> bool:
     """FHEM's hidden readings (``.lastenergy``) get no entity."""
@@ -196,6 +234,8 @@ def is_hidden(name: str) -> bool:
 
 def value_kind(name: str, unit: str | None, module: str | None = None, model: str | None = None) -> ValueKind:
     if module == "CUL_EM" and (kind := _CUL_EM.get(model or "", {}).get(name)) is not None:
+        return kind
+    if (kind := _BY_MODULE.get(module or "", {}).get(name)) is not None:
         return kind
     kind = KNOWN.get(name)
     if kind is not None:

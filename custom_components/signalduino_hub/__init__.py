@@ -13,14 +13,21 @@ from homeassistant.util.hass_dict import HassKey
 from pysignalduino import Protocols, devices
 
 from .bus import MessageBus
-from .const import CONF_ATTRIBUTES, CONF_DEVICE_ID, CONF_KIND, CONF_MODULE, DOMAIN, KIND_DEVICE
+from .const import CONF_ATTRIBUTES, CONF_DEFINITION, CONF_DEVICE_ID, CONF_KIND, CONF_MODULE, DOMAIN, KIND_DEVICE
 from .hub import RadioHub
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
 RADIO_PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.SENSOR]
-DEVICE_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+DEVICE_PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.EVENT,
+    Platform.LIGHT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -68,7 +75,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) 
     if is_device_entry(entry):
         entry.runtime_data = None
         get_bus(hass).async_add_device(
-            entry.data[CONF_DEVICE_ID], entry.data[CONF_MODULE], dict(entry.options.get(CONF_ATTRIBUTES, {}))
+            entry.data[CONF_DEVICE_ID],
+            entry.data[CONF_MODULE],
+            dict(entry.options.get(CONF_ATTRIBUTES, {})),
+            entry.data.get(CONF_DEFINITION),
         )
         await hass.config_entries.async_forward_entry_setups(entry, DEVICE_PLATFORMS)
         return True

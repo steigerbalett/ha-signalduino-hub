@@ -7,7 +7,8 @@
         "description": "How is the SIGNALduino connected? An ESP with the SIGNALDuino firmware of steigerbalett announces every radio by itself.",
         "menu_options": {
           "tcp": "Network (ESP, telnet port)",
-          "serial": "USB / serial port"
+          "serial": "USB / serial port",
+          "device_add": "Device by its FHEM define (switches, sockets, ...)"
         }
       },
       "tcp": {
@@ -47,10 +48,23 @@
           "serial_port": "Serial port",
           "baudrate": "Baud rate"
         }
+      },
+      "device_add": {
+        "title": "Add device",
+        "description": "For devices that only receive (a socket, a dimmer): nothing to discover, so they are added like FHEM's define <name> <module> <definition>. Remotes, sensors and switches that send are found by themselves. {error}",
+        "data": {
+          "module": "Module",
+          "definition": "Definition"
+        },
+        "data_description": {
+          "module": "FHEM module of the device.",
+          "definition": "The words after the module in FHEM's define, e.g. IT: F0FFFFFF0F 0F F0 or 01011011101110110000000000 0 0001, FS20: 1234 01, SD_UT: Unitec_47031 00, SD_RSL: 74A400_1_1."
+        }
       }
     },
     "error": {
-      "cannot_connect": "No SIGNALduino answered. Check the address and that FHEM or another program does not use the radio at the same time."
+      "cannot_connect": "No SIGNALduino answered. Check the address and that FHEM or another program does not use the radio at the same time.",
+      "invalid_definition": "Not a valid definition."
     },
     "abort": {
       "already_configured": "This radio or device is already set up.",
@@ -82,17 +96,22 @@
       },
       "device": {
         "title": "Device settings",
-        "description": "FHEM attributes of this {module} device, one per line: name value (like attr <device> name value). The words of FHEM's define after the code are attributes too: {define_params}. Examples: offset-temp -0.5, max-deviation-temp 3, corr1 0.5.",
+        "description": "FHEM attributes of this {module} device, one per line: name value (like attr <device> name value). The words of FHEM's define after the code are attributes too: {define_params}. Examples: offset-temp -0.5, max-deviation-temp 3, corr1 0.5. {error}",
         "data": {
-          "attributes": "Attributes"
+          "attributes": "Attributes",
+          "send_radio": "Radio that sends",
+          "select_model": "Model (FHEM attr model)"
         },
         "data_description": {
-          "attributes": "Empty = FHEM defaults. Takes effect with the next message."
+          "attributes": "Empty = FHEM defaults. Takes effect with the next message.",
+          "send_radio": "Automatic: the radio that received the device last (or any connected one). For a device on 868 MHz choose a radio on 868 MHz.",
+          "select_model": "SD_UT could not tell the model of this message. The chosen model becomes a device of its own and is added; this device stays for the next unknown messages."
         }
       }
     },
     "error": {
-      "invalid_attribute": "Each line must be: name value (name with letters, digits, _ . -)."
+      "invalid_attribute": "Each line must be: name value (name with letters, digits, _ . -).",
+      "invalid_definition": "Not possible: see the text above."
     }
   },
   "entity": {
@@ -112,6 +131,9 @@
             }
           }
         }
+      },
+      "button_press": {
+        "name": "Button press"
       }
     },
     "sensor": {
@@ -153,6 +175,18 @@
     },
     "unknown_rfmode": {
       "message": "Unknown rfmode {rfmode}. Possible: {rfmodes}"
+    },
+    "no_radio": {
+      "message": "No SIGNALduino radio is connected."
+    },
+    "radio_not_connected": {
+      "message": "The radio {radio} that should send is not connected."
+    },
+    "unknown_device": {
+      "message": "{device} is not a Signalduino Hub device (or it was not set up yet)."
+    },
+    "set_failed": {
+      "message": "The command was not possible: {error}"
     }
   },
   "selector": {
@@ -167,6 +201,11 @@
         "ccconf": "CC1101 configuration (C0DnF)",
         "ccreg": "CC1101 register (C<nn>, 99 = all)",
         "ccpatable": "CC1101 transmit power (C3E)"
+      }
+    },
+    "send_radio": {
+      "options": {
+        "auto": "Automatic"
       }
     }
   },
@@ -264,6 +303,28 @@
         "temporary": {
           "name": "Only temporary",
           "description": "Writes the rfmode only to the chip, the EEPROM keeps its configuration (FHEM: set rfmodeTemp; firmware must know w/CV/WR)."
+        }
+      }
+    },
+    "send_command": {
+      "name": "Send command",
+      "description": "Sends a set command of a device, like FHEM's set <device> <command> <arguments>, e.g. on-for-timer 60 of an FS20 device. Returns the firmware commands.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The device."
+        },
+        "command": {
+          "name": "Command",
+          "description": "The FHEM set command."
+        },
+        "arguments": {
+          "name": "Arguments",
+          "description": "Arguments of the command (FS20 seconds, FS10 dim steps)."
+        },
+        "radio": {
+          "name": "Radio",
+          "description": "The radio that sends. Empty: as set in the device options."
         }
       }
     }

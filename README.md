@@ -9,9 +9,9 @@ a port of FHEM's SIGNALduino module: the same protocols and the same results.
 
 [Deutsch](#deutsch) below.
 
-> **State: beta, Phase 3 of the port.** Radios, raw messages, sending and the
-> sensors of the modules below work. Switches, remotes and the other FHEM
-> modules follow (Phase 4 on); until then their messages are available as event.
+> **State: beta, Phase 4 of the port.** Radios, raw messages, the sensors and
+> the switches, remotes and doorbells of the modules below work. The other FHEM
+> modules follow (Phase 5 on); until then their messages are available as event.
 
 ## Install
 
@@ -81,6 +81,40 @@ FHEM's `define` after the code are attributes with their FHEM names: CUL_WS
 `corr1`..`corr4`, CUL_TX `corr minsecs`, CUL_EM `corr1 corr2 CostPerUnit
 BasicFeePerMonth`, LaCrosse `corr1 corr2`. The options dialog lists them.
 
+## Switches, remotes and doorbells
+
+| FHEM module | Devices |
+|---|---|
+| IT | Intertek / Elro / Düwi / HomeEasy (V1, V3, EV1527, HE800, ...) |
+| FS20, FS10 | ELV FS20 and FS10 switches and dimmers |
+| SD_UT | Universal module: shutters, fans, remotes, gate drives (all SD_UT models) |
+| SD_GT | Globaltronics GT-9000 / EMIL (learns the codes of the remote) |
+| SD_BELL | Doorbells (Grothe, Heidemann, ...) |
+| SD_RSL | Conrad RSL |
+| FLAMINGO | Flamingo smoke alarms (**receive only**) |
+| RFXX10REC | X10 and X10 security sensors (receive only) |
+| PCA301 | PCA301 energy plugs (receive only, as in FHEM with a SIGNALduino) |
+
+Per device: a **switch** (on/off), a **light** (devices that can dim), a
+**button** for every other command (disabled when there is a switch or light)
+and the event *Button pressed* (remotes and doorbells, event type = the
+received command). States are assumed: HA shows the last command sent or
+received.
+
+**Add a device that only sends** (like FHEM's `define`): *Add integration >
+Signalduino Hub for HA > Device by its FHEM define*, choose the module and enter the words of the
+FHEM define after the module, for example IT `0FF00FFF0F FF F0` or FS20
+`12341234 11`. Received devices are offered under *Discovered* as before.
+
+**Send radio:** device option *Radio that sends*. *Automatic* = the radio
+that last received the device, else any connected radio.
+
+**SD_UT:** a device received as `unknown_please_select_model` has the option
+*Model*; the chosen model is added as a device of its own (FHEM `attr model`), the unknown device stays for further unknown messages.
+
+**Smoke alarms are never sent to.** FLAMINGO has no switch; *Testalarm* is
+refused, *Counterreset* only resets the reading.
+
 ## Options (like the FHEM attributes)
 
 whitelist_IDs, blacklist_IDs, maxMuMsgRepeat, doubleMsgCheck_IDs,
@@ -94,6 +128,7 @@ device is offered under *Discovered* and can be added or ignored.
 | `signalduino_hub.send_raw` | `set raw` |
 | `signalduino_hub.send_msg` | `set sendMsg`, returns the firmware command |
 | `signalduino_hub.get` | `get version/freeram/uptime/cmds/ping/config/ccconf/ccreg/ccpatable`, returns the answer |
+| `signalduino_hub.send_command` | `set <device> <command>`, returns the firmware commands |
 | `signalduino_hub.set_cc1101` | `set cc1101_freq/bWidth/rAmpl/sens/patable/dataRate/deviatn/reg`, `attr rfmode`, `set rfmodeTemp` |
 
 ```yaml
@@ -123,9 +158,9 @@ mit CC1101 an Arduino, ESP8266 oder ESP32) in Home Assistant nutzen, ohne FHEM.
 Die Funklogik steckt in [pysignalduino](https://github.com/steigerbalett/pysignalduino),
 einem Port des SIGNALduino-Moduls von FHEM: dieselben Protokolle, dieselben Ergebnisse.
 
-> **Stand: Beta, Phase 3 des Ports.** Funkmodule, Rohnachrichten, Senden und die Sensoren der
-> Module unten funktionieren. Schalter, Fernbedienungen und die übrigen FHEM-Module folgen
-> (ab Phase 4); bis dahin stehen ihre Nachrichten als Ereignis zur Verfügung.
+> **Stand: Beta, Phase 4 des Ports.** Funkmodule, Rohnachrichten, die Sensoren sowie Schalter,
+> Fernbedienungen und Klingeln der Module unten funktionieren. Die übrigen FHEM-Module folgen
+> (ab Phase 5); bis dahin stehen ihre Nachrichten als Ereignis zur Verfügung.
 
 **Installation:** In HACS `https://github.com/steigerbalett/ha-signalduino-hub` als
 benutzerdefiniertes Repository (Typ Integration) hinzufügen, installieren, Home Assistant
@@ -158,12 +193,34 @@ damit CUL_EM-Zähler, Revolt-Energie und CUL_TX-Temperatur/Feuchte nach einem Ne
 Attribute mit ihren FHEM-Namen: CUL_WS `corr1`..`corr4`, CUL_TX `corr minsecs`, CUL_EM
 `corr1 corr2 CostPerUnit BasicFeePerMonth`, LaCrosse `corr1 corr2`. Der Optionen-Dialog zeigt sie an.
 
+**Schalter, Fernbedienungen, Klingeln:** IT (Intertechno/Elro/Düwi, V1, V3, EV1527, HE800 ...),
+FS20, FS10, SD_UT (Rollläden, Ventilatoren, Fernbedienungen, Torantriebe; alle SD_UT-Modelle),
+SD_GT (GT-9000/EMIL, lernt die Codes der Fernbedienung), SD_BELL (Klingeln), SD_RSL (Conrad RSL),
+FLAMINGO (Rauchmelder, **nur Empfang**), RFXX10REC (X10, nur Empfang), PCA301 (nur Empfang, wie in
+FHEM mit SIGNALduino). Je Gerät: ein **Schalter** (an/aus), ein **Licht** (dimmbare Geräte), ein
+**Taster** für jeden weiteren Befehl (deaktiviert, wenn es Schalter oder Licht gibt) und das Ereignis
+*Taste gedrückt* (Fernbedienungen, Klingeln; Ereignistyp = empfangener Befehl). Der Zustand ist
+angenommen: HA zeigt den zuletzt gesendeten oder empfangenen Befehl.
+
+**Gerät anlegen, das nur sendet** (wie FHEMs `define`): *Integration hinzufügen > Signalduino Hub
+for HA > Gerät per FHEM-define*, Modul wählen und die Worte des FHEM-define nach dem Modul eingeben, z. B. IT
+`0FF00FFF0F FF F0` oder FS20 `12341234 11`. Empfangene Geräte erscheinen wie bisher unter *Entdeckt*.
+
+**Sendendes Funkmodul:** Geräteoption *Sendendes Funkmodul*. *Automatisch* = das Funkmodul, das
+das Gerät zuletzt empfangen hat, sonst ein verbundenes. **SD_UT:** Ein als
+`unknown_please_select_model` empfangenes Gerät hat die Option *Modell*; die Auswahl legt ein eigenes Gerät
+mit diesem Modell an (FHEM `attr model`), das unbekannte Gerät bleibt für weitere unbekannte Nachrichten.
+
+**An Rauchmelder wird nie gesendet.** FLAMINGO hat keinen Schalter; *Testalarm* wird abgelehnt,
+*Counterreset* setzt nur das Reading zurück.
+
 **Optionen** wie die FHEM-Attribute: whitelist_IDs, blacklist_IDs, maxMuMsgRepeat,
 doubleMsgCheck_IDs, cc1101_frequency und *Neue Geräte automatisch hinzufügen*. Aus (Standard):
 ein neues Gerät erscheint unter *Entdeckt* und kann hinzugefügt oder ignoriert werden.
 
 **Aktionen (nur Admin):** `send_raw` (FHEM `set raw`), `send_msg` (`set sendMsg`), `get`
-(`get ...`, gibt die Antwort zurück), `set_cc1101` (`set cc1101_*`, `attr rfmode`, `set rfmodeTemp`).
+(`get ...`, gibt die Antwort zurück), `set_cc1101` (`set cc1101_*`, `attr rfmode`, `set rfmodeTemp`), `send_command` (`set <Gerät> <Befehl>`,
+gibt die Firmware-Befehle zurück).
 
 **Diagnose:** Der Diagnose-Download eines Geräts enthält seine Attribute und Readings (wie FHEMs
 `list`). Der Diagnose-Download eines Funkmoduls enthält Firmware, CC1101-Konfiguration,

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026.12.1-beta.3
+
+Phase 4 of the port plan: switches, remotes and doorbells (pysignalduino 0.3.0).
+
+- Devices of IT, FS20, FS10, SD_UT, SD_GT, SD_BELL, SD_RSL, FLAMINGO,
+  RFXX10REC and PCA301 with the logic of the FHEM modules.
+- New platforms: switch (on/off), light (dimmers, nearest FHEM dim level),
+  button (other commands, disabled next to a switch/light), event
+  (*Button pressed* for remotes and doorbells).
+- Config flow *Device*: add a device by the words of FHEM's define.
+- Device option *Radio that sends* (automatic = radio that last received it).
+- SD_UT: option *Model* for `unknown_please_select_model` devices.
+- Admin action `send_command` (FHEM `set <device> <command>`).
+- Smoke alarms (FLAMINGO) are receive only: nothing is ever sent to them.
+- RFXX10REC and PCA301 are receive only.
+
 ## 2026.12.1-beta.2
 
 Phase 3 of the port plan: the sensor modules (pysignalduino 0.2.0).

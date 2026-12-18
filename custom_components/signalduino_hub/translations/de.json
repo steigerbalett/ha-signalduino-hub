@@ -7,7 +7,8 @@
         "description": "Wie ist der SIGNALduino angeschlossen? Ein ESP mit der SIGNALDuino-Firmware von steigerbalett meldet jedes Funkmodul von selbst an.",
         "menu_options": {
           "tcp": "Netzwerk (ESP, Telnet-Port)",
-          "serial": "USB / serielle Schnittstelle"
+          "serial": "USB / serielle Schnittstelle",
+          "device_add": "Gerät per FHEM-define (Schalter, Steckdosen, ...)"
         }
       },
       "tcp": {
@@ -47,10 +48,23 @@
           "serial_port": "Serielle Schnittstelle",
           "baudrate": "Baudrate"
         }
+      },
+      "device_add": {
+        "title": "Gerät hinzufügen",
+        "description": "Für Geräte, die nur empfangen (Steckdose, Dimmer): Sie senden nichts, das gefunden werden könnte, und werden deshalb wie in FHEM mit define <Name> <Modul> <Definition> angelegt. Fernbedienungen, Sensoren und Schalter, die selbst senden, werden von allein gefunden. {error}",
+        "data": {
+          "module": "Modul",
+          "definition": "Definition"
+        },
+        "data_description": {
+          "module": "FHEM-Modul des Geräts.",
+          "definition": "Die Worte nach dem Modul im FHEM-define, z. B. IT: F0FFFFFF0F 0F F0 oder 01011011101110110000000000 0 0001, FS20: 1234 01, SD_UT: Unitec_47031 00, SD_RSL: 74A400_1_1."
+        }
       }
     },
     "error": {
-      "cannot_connect": "Kein SIGNALduino hat geantwortet. Prüfe die Adresse und dass nicht gleichzeitig FHEM oder ein anderes Programm das Funkmodul nutzt."
+      "cannot_connect": "Kein SIGNALduino hat geantwortet. Prüfe die Adresse und dass nicht gleichzeitig FHEM oder ein anderes Programm das Funkmodul nutzt.",
+      "invalid_definition": "Keine gültige Definition."
     },
     "abort": {
       "already_configured": "Dieses Funkmodul oder Gerät ist schon eingerichtet.",
@@ -82,17 +96,22 @@
       },
       "device": {
         "title": "Geräteeinstellungen",
-        "description": "FHEM-Attribute dieses {module}-Geräts, eins pro Zeile: Name Wert (wie attr <Gerät> Name Wert). Die Worte nach dem Code im FHEM-define sind ebenfalls Attribute: {define_params}. Beispiele: offset-temp -0.5, max-deviation-temp 3, corr1 0.5.",
+        "description": "FHEM-Attribute dieses {module}-Geräts, eins pro Zeile: Name Wert (wie attr <Gerät> Name Wert). Die Worte nach dem Code im FHEM-define sind ebenfalls Attribute: {define_params}. Beispiele: offset-temp -0.5, max-deviation-temp 3, corr1 0.5. {error}",
         "data": {
-          "attributes": "Attribute"
+          "attributes": "Attribute",
+          "send_radio": "Sendendes Funkmodul",
+          "select_model": "Modell (FHEM attr model)"
         },
         "data_description": {
-          "attributes": "Leer = FHEM-Standard. Gilt ab der nächsten Nachricht."
+          "attributes": "Leer = FHEM-Standard. Gilt ab der nächsten Nachricht.",
+          "send_radio": "Automatisch: das Funkmodul, das das Gerät zuletzt empfangen hat (oder ein verbundenes). Für ein Gerät auf 868 MHz ein Funkmodul auf 868 MHz wählen.",
+          "select_model": "SD_UT konnte das Modell dieser Nachricht nicht erkennen. Das gewählte Modell wird ein eigenes Gerät und gleich hinzugefügt; dieses Gerät bleibt für weitere unbekannte Nachrichten."
         }
       }
     },
     "error": {
-      "invalid_attribute": "Jede Zeile muss so aussehen: Name Wert (Name aus Buchstaben, Ziffern, _ . -)."
+      "invalid_attribute": "Jede Zeile muss so aussehen: Name Wert (Name aus Buchstaben, Ziffern, _ . -).",
+      "invalid_definition": "Nicht möglich: siehe Text oben."
     }
   },
   "entity": {
@@ -112,6 +131,9 @@
             }
           }
         }
+      },
+      "button_press": {
+        "name": "Tastendruck"
       }
     },
     "sensor": {
@@ -153,6 +175,18 @@
     },
     "unknown_rfmode": {
       "message": "Unbekannter rfmode {rfmode}. Möglich: {rfmodes}"
+    },
+    "no_radio": {
+      "message": "Kein SIGNALduino-Funkmodul ist verbunden."
+    },
+    "radio_not_connected": {
+      "message": "Das sendende Funkmodul {radio} ist nicht verbunden."
+    },
+    "unknown_device": {
+      "message": "{device} ist kein Gerät von Signalduino Hub (oder noch nicht eingerichtet)."
+    },
+    "set_failed": {
+      "message": "Der Befehl war nicht möglich: {error}"
     }
   },
   "selector": {
@@ -167,6 +201,11 @@
         "ccconf": "CC1101-Konfiguration (C0DnF)",
         "ccreg": "CC1101-Register (C<nn>, 99 = alle)",
         "ccpatable": "CC1101-Sendeleistung (C3E)"
+      }
+    },
+    "send_radio": {
+      "options": {
+        "auto": "Automatisch"
       }
     }
   },
@@ -264,6 +303,28 @@
         "temporary": {
           "name": "Nur vorübergehend",
           "description": "Schreibt den rfmode nur in den Chip, das EEPROM behält seine Konfiguration (FHEM: set rfmodeTemp; die Firmware muss w/CV/WR kennen)."
+        }
+      }
+    },
+    "send_command": {
+      "name": "Befehl senden",
+      "description": "Sendet einen set-Befehl eines Geräts wie FHEM set <Gerät> <Befehl> <Argumente>, z. B. on-for-timer 60 eines FS20-Geräts. Gibt die Firmware-Befehle zurück.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Gerät."
+        },
+        "command": {
+          "name": "Befehl",
+          "description": "Der FHEM-set-Befehl."
+        },
+        "arguments": {
+          "name": "Argumente",
+          "description": "Argumente des Befehls (FS20 Sekunden, FS10 Dimmschritte)."
+        },
+        "radio": {
+          "name": "Funkmodul",
+          "description": "Das sendende Funkmodul. Leer: wie in den Geräteoptionen eingestellt."
         }
       }
     }
