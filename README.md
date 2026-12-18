@@ -173,6 +173,30 @@ FHEM; an ESP SIGNALduino is needed). Encrypted meters need the device option
 meter sensors, each data block a sensor `<n>_value`, its description is
 diagnostic. AES keys are left out of the diagnostics download.
 
+## More devices (own protocols, receive only)
+
+pysignalduino 0.7.0 brings devices that FHEM's SIGNALduino does not know.
+Set a radio to the rfmode of the device with the action `set_cc1101`
+(`rfmode: Ecowitt_868`); one radio listens to one rfmode, a SIGNALduino with
+several radios can cover several.
+
+| rfmode | Devices |
+|---|---|
+| `Ecowitt_868` | Ecowitt / Fine Offset WS80, WS90, WS85, WH45/WH46 (CO2, PM), WH43, WN34/WN38, WH55 leak sensor |
+| `Bresser_6in1`, `Bresser_Garden_433` | Bresser water leakage sensor, Bresser garden soil sensors |
+| `LaCrosse_TX31U_868`, `KlimaLogg_868`, `Marbella_868` | LaCrosse TX31U-IT, TFA KlimaLogg Pro, TFA Marbella |
+| `CurrentCost_433`, `Sparsnas_868`, `Watchman_433` | CurrentCost EnviR, IKEA Sparsnäs (device option `sensor_id`), Oil Watchman Advanced/Sonic (level distance) |
+| `Danfoss_868`, `Elero_868`, `TPMS_433` | Danfoss CFR thermostats, Elero remotes (events only), tire pressure sensors |
+| `MAX_868` | eQ-3 MAX! thermostats, wall thermostats, window contacts, eco buttons (sensors, no control) |
+| `Cavius_869`, `Hekatron_868`, `BidCos_868` | smoke alarms Cavius, Hekatron Genius Plus X, Homematic HM-SEC-SD-2 |
+| `SlowRF` | Auriol 4-LD5661, EMOS E6016, Visonic PowerCode (868.95 MHz), Honeywell ActivLink (868.3 MHz), smoke alarms GS558 / RWM-460 and Kidde |
+| `MobileAlerts_868`, `XSense_868` | capture only: no published radio format; packets come as the event *Unknown message* |
+
+**Smoke alarms are receive only:** the integration never sends to them, they
+have no buttons or switches. A smoke sensor goes back to *off* when the alarm
+says so (Hekatron, Homematic, Cavius) or one minute after the last alarm
+telegram (GS558). Do not rely on a radio receiver as the only alarm path.
+
 ## Moving from FHEM
 
 *Add integration → Signalduino Hub for HA → Take over devices from FHEM*
@@ -324,6 +348,23 @@ Jung; eigenes Modul, nur Empfang). AES- und KeeLoq-Schlüssel stehen nicht im Di
 `KeeLoq_NLF`); sie sind nicht Teil der Integration. **Siro und Fernotron:** Die FHEM-Module gibt es
 nicht unter einer freien Lizenz, deshalb sind es eigene Umsetzungen nach den dokumentierten
 Protokollen; Abweichungen bitte melden.
+
+**Weitere Geräte (eigene Protokolle, nur Empfang):** Mit pysignalduino 0.7.0 kommen Geräte dazu, die
+der SIGNALduino in FHEM nicht kennt. Das Funkmodul mit der Aktion `set_cc1101` auf den rfmode des Geräts
+stellen (z. B. `rfmode: Ecowitt_868`); ein Funkmodul hört einen rfmode, ein SIGNALduino mit mehreren
+Funkmodulen mehrere. `Ecowitt_868`: Ecowitt/Fine Offset WS80, WS90, WS85, WH45/WH46 (CO2, Feinstaub),
+WH43, WN34/WN38, WH55 (Wassermelder). `Bresser_6in1`/`Bresser_Garden_433`: Bresser Wassermelder und
+Bodenfeuchtesensoren. `LaCrosse_TX31U_868`, `KlimaLogg_868`, `Marbella_868`: LaCrosse TX31U-IT, TFA KlimaLogg
+Pro, TFA Marbella. `CurrentCost_433`, `Sparsnas_868` (Geräteoption `sensor_id`), `Watchman_433`
+(Öltank-Füllstand als Abstand). `Danfoss_868` (CFR-Thermostate), `Elero_868` (Fernbedienungen, nur
+Ereignisse), `TPMS_433` (Reifendrucksensoren). `MAX_868`: eQ-3 MAX! Thermostate, Wandthermostate,
+Fensterkontakte, Eco-Taster (nur Sensoren, keine Steuerung). Rauchmelder: `Cavius_869`, `Hekatron_868`
+(Genius Plus X), `BidCos_868` (Homematic HM-SEC-SD-2), in `SlowRF` GS558/RWM-460 und Kidde; außerdem in
+`SlowRF` Auriol 4-LD5661, EMOS E6016, Visonic PowerCode (868,95 MHz) und Honeywell ActivLink (868,3 MHz).
+`MobileAlerts_868` und `XSense_868` zeichnen nur auf: das Funkformat ist nicht veröffentlicht, die Pakete
+kommen als Ereignis *Unbekannte Nachricht*. **Rauchmelder nur Empfang:** Die Integration sendet nie an
+Rauchmelder, sie haben keine Taster oder Schalter. Ein Funkempfänger ist kein Ersatz für die eigene
+Alarmierung der Melder.
 
 **Umzug von FHEM:** *Integration hinzufügen → Signalduino Hub for HA → Geräte aus FHEM übernehmen* liest
 `fhem.cfg` und das Statefile (`log/fhem.save`). Beide vorher in den Konfigurationsordner von Home

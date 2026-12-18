@@ -10,6 +10,7 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import (
     CONCENTRATION_MICROGRAMS_PER_CUBIC_METER,
+    CONCENTRATION_PARTS_PER_MILLION,
     DEGREE,
     LIGHT_LUX,
     PERCENTAGE,
@@ -19,6 +20,7 @@ from homeassistant.const import (
     UnitOfElectricPotential,
     UnitOfEnergy,
     UnitOfFrequency,
+    UnitOfLength,
     UnitOfPower,
     UnitOfPrecipitationDepth,
     UnitOfPressure,
@@ -127,6 +129,43 @@ KNOWN: dict[str, ValueKind] = {
         device_class=SensorDeviceClass.FREQUENCY, unit=UnitOfFrequency.HERTZ, state_class=MEASUREMENT
     ),
     "pf": ValueKind(device_class=SensorDeviceClass.POWER_FACTOR, state_class=MEASUREMENT),
+    # own protocols of pysignalduino (Ecowitt, Bresser, MAX!, smoke alarms, ...)
+    "pm_1": ValueKind(
+        device_class=SensorDeviceClass.PM1, unit=CONCENTRATION_MICROGRAMS_PER_CUBIC_METER, state_class=MEASUREMENT
+    ),
+    "pm_4": ValueKind(unit=CONCENTRATION_MICROGRAMS_PER_CUBIC_METER, state_class=MEASUREMENT, named=True),
+    "co2": ValueKind(device_class=SensorDeviceClass.CO2, unit=CONCENTRATION_PARTS_PER_MILLION, state_class=MEASUREMENT),
+    "moisture": ValueKind(device_class=SensorDeviceClass.MOISTURE, unit=PERCENTAGE, state_class=MEASUREMENT),
+    "water": ValueKind(binary=True, device_class=BinarySensorDeviceClass.MOISTURE, on_values=("on", "1")),
+    "tamper": ValueKind(binary=True, device_class=BinarySensorDeviceClass.TAMPER, on_values=("on", "1")),
+    "fault": ValueKind(binary=True, device_class=BinarySensorDeviceClass.PROBLEM, on_values=("on",), named=True),
+    "radioFault": ValueKind(binary=True, device_class=BinarySensorDeviceClass.PROBLEM, on_values=("on",), named=True),
+    "muted": ValueKind(binary=True, on_values=("on",), named=True),
+    "externalPower": ValueKind(binary=True, device_class=BinarySensorDeviceClass.PLUG, on_values=(1, "1"), named=True),
+    "supercapVoltage": replace(_VOLTAGE, named=True, diagnostic=True),
+    "tirePressure": ValueKind(
+        device_class=SensorDeviceClass.PRESSURE, unit=UnitOfPressure.KPA, state_class=MEASUREMENT, named=True
+    ),
+    "depth": ValueKind(
+        device_class=SensorDeviceClass.DISTANCE, unit=UnitOfLength.CENTIMETERS, state_class=MEASUREMENT, named=True
+    ),
+    "desiredTemperature": replace(_TEMPERATURE, named=True),
+    "desired-temp": replace(_TEMPERATURE, named=True),
+    "valveposition": ValueKind(unit=PERCENTAGE, state_class=MEASUREMENT, named=True),
+    "lineTest": ValueKind(named=True),
+    "pulses": ValueKind(state_class=SensorStateClass.TOTAL_INCREASING, named=True),
+    "counter": ValueKind(state_class=SensorStateClass.TOTAL_INCREASING, named=True),
+    "rain_start": _DIAGNOSTIC,
+    "firmware": _DIAGNOSTIC,
+    "sensor_id": _DIAGNOSTIC,
+    "netId": _DIAGNOSTIC,
+    "radioModule": _DIAGNOSTIC,
+    "line": _DIAGNOSTIC,
+    "eventNo": _DIAGNOSTIC,
+    "level": _DIAGNOSTIC,
+    "supervised": _DIAGNOSTIC,
+    "gateway": _DIAGNOSTIC,
+    "rferror": ValueKind(binary=True, device_class=BinarySensorDeviceClass.PROBLEM, on_values=(1, "1"), named=True),
     # the text of all values; the values have their own entities
     "state": ValueKind(enabled=False),
 }
@@ -172,6 +211,10 @@ _PATTERNS: tuple[tuple[re.Pattern[str], ValueKind], ...] = (
     (re.compile(r"temperature\d+|temp-food|temp-bbq|dewpoint\d*"), replace(_TEMPERATURE, named=True)),
     (re.compile(r"humidity\d+"), replace(_HUMIDITY, named=True)),
     (re.compile(r"windSpeed_.+|windGust_.+"), ValueKind(state_class=MEASUREMENT, named=True)),
+    (  # CurrentCost channels
+        re.compile(r"power\d"),
+        ValueKind(device_class=SensorDeviceClass.POWER, unit=UnitOfPower.WATT, state_class=MEASUREMENT, named=True),
+    ),
 )
 
 # CUL_EM: power and energy in the device units of its model
@@ -201,6 +244,17 @@ _CUL_EM["EMEM"] = _CUL_EM["EMWZ"]
 
 # readings whose meaning depends on the module
 _BY_MODULE: dict[str, dict[str, ValueKind]] = {
+    # WH55 water leak sensor
+    "Ecowitt": {"alarm": ValueKind(binary=True, device_class=BinarySensorDeviceClass.MOISTURE, on_values=("on",))},
+    "HM_SD": {
+        "alarmTest": ValueKind(
+            binary=True, device_class=BinarySensorDeviceClass.PROBLEM, on_values=("failed",), named=True
+        ),
+        "smokeChamber": ValueKind(
+            binary=True, device_class=BinarySensorDeviceClass.PROBLEM, on_values=("degraded",), named=True
+        ),
+        "teamCall": _DIAGNOSTIC,
+    },
     # smoke alarms: state Alarm / no Alarm
     "FLAMINGO": {
         "state": ValueKind(binary=True, device_class=BinarySensorDeviceClass.SMOKE, on_values=("Alarm",)),

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.1-beta.7
+
+Phase 8 of the port plan: more EU devices and smoke alarms (pysignalduino 0.7.0).
+
+- Devices of the own protocols of pysignalduino: Ecowitt WS80/WS90/WS85/
+  WH45/WH46/WH43/WN34/WN38/WH55, Bresser leakage and garden, LaCrosse
+  TX31U-IT, TFA KlimaLogg and Marbella, CurrentCost, IKEA Sparsnäs, Oil
+  Watchman, Danfoss CFR, Elero, TPMS, MAX!, Auriol, EMOS, Visonic, Honeywell
+  ActivLink and the smoke alarms Hekatron Genius Plus X, HM-SEC-SD-2, Cavius,
+  GS558 and Kidde (receive only, never sent to).
+- New rfmodes in `set_cc1101` (Ecowitt_868, Hekatron_868, MAX_868, ...).
+- Entities for CO2, PM1/PM4, soil moisture, water leaks, tamper, tire
+  pressure, tank level distance, MAX! valve and target temperature.
+
 ## 2026.12.1-beta.6
 
 Phase 7 of the port plan: moving from FHEM (pysignalduino 0.6.0).
