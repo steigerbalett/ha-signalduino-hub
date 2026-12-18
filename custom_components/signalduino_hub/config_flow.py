@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from pathlib import Path
 import re
 from typing import Any
 
+from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
     SOURCE_INTEGRATION_DISCOVERY,
@@ -40,6 +40,7 @@ from .const import (
     CONF_FHEM_DEVICES,
     CONF_FHEM_ROOM,
     CONF_FHEM_STATEFILE,
+    CONF_FHEM_TEXT,
     CONF_KIND,
     CONF_LONGIDS,
     CONF_MAX_MU_MSG_REPEAT,
@@ -65,6 +66,7 @@ from .const import (
     KIND_DEVICE,
     KIND_RADIO,
     LONGID_MODULES,
+    MAX_PORTS,
 )
 from .hub import transport_from_data
 
@@ -103,6 +105,31 @@ def _tcp_schema(host: str = "", port: int = DEFAULT_TCP_PORT) -> vol.Schema:
     )
 
 
+TCP_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_HOST): str,
+        vol.Required(CONF_PORT, default=str(DEFAULT_TCP_PORT)): str,
+    }
+)
+
+
+def parse_ports(text: str) -> list[int]:
+    """ "23", "23,24,25,26", "23-26" or "23, 231-233": the ports in order, each once. Raises ValueError."""
+    ports: list[int] = []
+    for part in text.replace(";", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        low, _, high = part.partition("-")
+        first, last = int(low), int(high or low)
+        if not 1 <= first <= last <= 65535 or last - first >= MAX_PORTS:
+            raise ValueError(part)
+        ports += [port for port in range(first, last + 1) if port not in ports]
+    if not ports or len(ports) > MAX_PORTS:
+        raise ValueError(text)
+    return ports
+
+
 SERIAL_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_SERIAL_PORT): selector.SerialPortSelector(),
@@ -119,6 +146,7 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._discovered: dict[str, Any] = {}
         self._fhem: FhemImport | None = None
+        self._failed_ports = ""
 
     @staticmethod
     @callback
@@ -139,22 +167,48 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(title=title, data={CONF_KIND: KIND_RADIO, **data})
 
     async def async_step_tcp(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """One or several ports of a SIGNALduino ("23,24,25,26" or "23-26": one radio entry each)."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            data = {CONF_CONNECTION: CONNECTION_TCP, CONF_HOST: user_input[CONF_HOST], CONF_PORT: user_input[CONF_PORT]}
-            await self.async_set_unique_id(f"{data[CONF_HOST]}:{data[CONF_PORT]}".lower())
-            self._abort_if_unique_id_configured()
-            self._async_abort_entries_match({CONF_HOST: data[CONF_HOST], CONF_PORT: data[CONF_PORT]})
+            host = str(user_input[CONF_HOST]).strip()
             try:
-                await async_probe(self.hass, data)
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
+                ports = parse_ports(str(user_input[CONF_PORT]))
+            except ValueError:
+                errors[CONF_PORT] = "invalid_ports"
             else:
-                return await self._async_create_radio(data, f"SIGNALduino {data[CONF_HOST]}:{data[CONF_PORT]}")
+                configured = {
+                    (entry.data.get(CONF_HOST), entry.data.get(CONF_PORT))
+                    for entry in self._async_current_entries(include_ignore=False)
+                }
+                ports = [port for port in ports if (host, port) not in configured]
+                if not ports:
+                    return self.async_abort(reason="already_configured")
+                await self.async_set_unique_id(f"{host}:{ports[0]}".lower())
+                self._abort_if_unique_id_configured()
+                datas = [{CONF_CONNECTION: CONNECTION_TCP, CONF_HOST: host, CONF_PORT: port} for port in ports]
+                results = await asyncio.gather(
+                    *(async_probe(self.hass, data) for data in datas), return_exceptions=True
+                )
+                failed = [
+                    str(data[CONF_PORT])
+                    for data, result in zip(datas, results, strict=True)
+                    if isinstance(result, BaseException)
+                ]
+                if failed:
+                    errors["base"] = "cannot_connect_ports"
+                    self._failed_ports = ", ".join(failed)
+                else:
+                    for data in datas[1:]:  # the other ports: one entry each, already probed
+                        await self.hass.config_entries.flow.async_init(
+                            DOMAIN, context={"source": SOURCE_IMPORT}, data={CONF_KIND: KIND_RADIO, **data}
+                        )
+                    first = datas[0]
+                    return await self._async_create_radio(first, f"SIGNALduino {host}:{first[CONF_PORT]}")
         return self.async_show_form(
             step_id="tcp",
-            data_schema=self.add_suggested_values_to_schema(_tcp_schema(), user_input or {}),
+            data_schema=self.add_suggested_values_to_schema(TCP_SCHEMA, user_input or {}),
             errors=errors,
+            description_placeholders={"ports": self._failed_ports},
         )
 
     async def async_step_serial(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -297,19 +351,20 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
     # -- take over from FHEM ------------------------------------------------
 
     async def async_step_fhem_import(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Read fhem.cfg and the statefile (copied into the HA config folder)."""
+        """fhem.cfg and the statefile as uploaded files, or pasted text (fhem.cfg, raw definitions)."""
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
                 self._fhem = await self.hass.async_add_executor_job(
-                    _read_fhem_files,
-                    self.hass.config.config_dir,
-                    user_input[CONF_FHEM_CFG],
-                    user_input.get(CONF_FHEM_STATEFILE) or "",
+                    _read_fhem_input,
+                    self.hass,
+                    user_input.get(CONF_FHEM_CFG),
+                    user_input.get(CONF_FHEM_STATEFILE),
+                    user_input.get(CONF_FHEM_TEXT) or "",
                 )
-            except PermissionError:
-                errors["base"] = "path_outside_config"
-            except (OSError, UnicodeError):
+            except LookupError:
+                errors["base"] = "fhem_nothing_given"
+            except (OSError, UnicodeError, ValueError):
                 errors["base"] = "file_not_readable"
             else:
                 if not self._new_fhem_devices():
@@ -317,16 +372,14 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_fhem_select()
         schema = vol.Schema(
             {
-                vol.Required(CONF_FHEM_CFG, default="fhem/fhem.cfg"): str,
-                vol.Optional(CONF_FHEM_STATEFILE, default="fhem/fhem.save"): str,
+                vol.Optional(CONF_FHEM_CFG): selector.FileSelector(selector.FileSelectorConfig(accept=".cfg,.txt")),
+                vol.Optional(CONF_FHEM_STATEFILE): selector.FileSelector(
+                    selector.FileSelectorConfig(accept=".save,.txt")
+                ),
+                vol.Optional(CONF_FHEM_TEXT): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
             }
         )
-        return self.async_show_form(
-            step_id="fhem_import",
-            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
-            errors=errors,
-            description_placeholders={"config_dir": self.hass.config.config_dir},
-        )
+        return self.async_show_form(step_id="fhem_import", data_schema=schema, errors=errors)
 
     def _new_fhem_devices(self) -> list[Any]:
         assert self._fhem is not None
@@ -386,7 +439,14 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
-        """A device taken over from FHEM (started by the fhem_select step)."""
+        """A device taken over from FHEM (fhem_select step) or a further port of the tcp step."""
+        if import_data.get(CONF_KIND) == KIND_RADIO and import_data.get(CONF_CONNECTION) == CONNECTION_TCP:
+            host, port = import_data[CONF_HOST], int(import_data[CONF_PORT])
+            await self.async_set_unique_id(f"{host}:{port}".lower())
+            self._abort_if_unique_id_configured()
+            self._async_abort_entries_match({CONF_HOST: host, CONF_PORT: port})
+            data = {CONF_CONNECTION: CONNECTION_TCP, CONF_HOST: host, CONF_PORT: port}
+            return await self._async_create_radio(data, f"SIGNALduino {host}:{port}")
         if import_data.get(CONF_KIND) != KIND_DEVICE:
             return self.async_abort(reason="not_supported")
         await self.async_set_unique_id(import_data[CONF_DEVICE_ID])
@@ -440,17 +500,23 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-def _read_fhem_files(config_dir: str, cfg: str, statefile: str) -> FhemImport:
-    """In the executor: both files must lie in the HA config folder (no reading of other files)."""
-    base = Path(config_dir).resolve()
-
-    def _read(name: str) -> str:
-        path = (base / name.strip()).resolve()
-        if not path.is_relative_to(base):
-            raise PermissionError(name)
+def _uploaded_text(hass: HomeAssistant, file_id: str | None) -> str:
+    """In the executor: the text of an uploaded file (file_upload deletes it afterwards)."""
+    if not file_id:
+        return ""
+    with process_uploaded_file(hass, file_id) as path:
         return path.read_text(encoding="utf-8", errors="replace")
 
-    return read_fhem(_read(cfg), _read(statefile) if statefile.strip() else "")
+
+def _read_fhem_input(hass: HomeAssistant, cfg_id: str | None, state_id: str | None, text: str) -> FhemImport:
+    """In the executor: uploaded fhem.cfg / fhem.save and pasted text (define, attr and setstate lines,
+    as FHEM's fhem.cfg or the raw definition of a device, list -r). Raises LookupError if all are empty."""
+    cfg = _uploaded_text(hass, cfg_id)
+    statefile = _uploaded_text(hass, state_id)
+    if not (cfg.strip() or statefile.strip() or text.strip()):
+        raise LookupError
+    # pasted raw definitions carry their setstate lines: the same text is both
+    return read_fhem("\n".join((cfg, text)), "\n".join((statefile, text)))
 
 
 _ATTRIBUTE_NAME = re.compile(r"[A-Za-z0-9_.-]+")

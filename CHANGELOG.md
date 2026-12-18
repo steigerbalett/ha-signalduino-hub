@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.1-beta.9
+
+- Network setup: several ports at once (`23,24,25,26` or `23-26`), one radio
+  entry per port, all probed together.
+- Take over devices from FHEM: upload `fhem.cfg` and the statefile, or paste
+  lines of `fhem.cfg` or raw definitions (`list -r`, with `setstate`
+  lines). Files no longer need to lie in the config folder; uploads are not
+  kept.
+
 ## 2026.12.1-beta.8
 
 - Radio options for all radios: `longids` (empty = each module's FHEM

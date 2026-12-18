@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
@@ -33,17 +36,31 @@ setstate WZ_Rollo 2026-12-01 10:00:00 position open
 """
 
 
-async def _start(hass: HomeAssistant, tmp_path: Path, cfg: str = "fhem/fhem.cfg") -> dict:
-    hass.config.config_dir = str(tmp_path)
-    (tmp_path / "fhem").mkdir()
-    (tmp_path / "fhem" / "fhem.cfg").write_text(CFG)
-    (tmp_path / "fhem" / "fhem.save").write_text(STATE)
+UPLOAD = "custom_components.signalduino_hub.config_flow.process_uploaded_file"
+CFG_ID = "0c9a5b3e8a3b4c5d9e1f2a3b4c5d6e7f"
+SAVE_ID = "1d0b6c4f9b4c4d6e8f2a3b4c5d6e7f80"
+
+
+def _uploads(tmp_path: Path) -> object:
+    """file_upload: CFG_ID and SAVE_ID are the two FHEM files."""
+    (tmp_path / CFG_ID).write_text(CFG)
+    (tmp_path / SAVE_ID).write_text(STATE)
+
+    @contextmanager
+    def _process(_hass: HomeAssistant, file_id: str) -> Iterator[Path]:
+        yield tmp_path / file_id
+
+    return patch(UPLOAD, _process)
+
+
+async def _start(hass: HomeAssistant, tmp_path: Path, user_input: dict | None = None) -> dict:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "fhem_import"})
     assert result["step_id"] == "fhem_import"
-    return await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"fhem_cfg": cfg, "fhem_statefile": "fhem/fhem.save"}
-    )
+    with _uploads(tmp_path):
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input if user_input is not None else {"fhem_cfg": CFG_ID, "fhem_statefile": SAVE_ID}
+        )
 
 
 async def test_fhem_import(hass: HomeAssistant, firmware: FakeFirmware, tmp_path: Path) -> None:
@@ -80,21 +97,26 @@ async def test_fhem_import(hass: HomeAssistant, firmware: FakeFirmware, tmp_path
     assert record.reading("rolling_code") == "00A4"
 
     # again: only the device that is not set up yet is offered
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "fhem_import"})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"fhem_cfg": "fhem/fhem.cfg", "fhem_statefile": ""}
-    )
+    result = await _start(hass, tmp_path, {"fhem_cfg": CFG_ID})
     assert result["step_id"] == "fhem_select"
     options = result["data_schema"].schema["devices"].config["options"]
     assert [o["value"] for o in options] == ["IT_F0FFFFFF0F"]
 
 
-async def test_fhem_import_only_config_folder(hass: HomeAssistant, tmp_path: Path) -> None:
-    result = await _start(hass, tmp_path, cfg="../../etc/passwd")
+async def test_fhem_import_pasted_raw_definition(hass: HomeAssistant, tmp_path: Path) -> None:
+    """FHEMWEB "Raw definition" (list -r): define, attr and setstate lines of one device."""
+    raw = "define WZ_Rollo SOMFY 8AE785 A0 0010\nattr WZ_Rollo alias Rollladen\n" + STATE
+    result = await _start(hass, tmp_path, {"fhem_text": raw})
+    assert result["step_id"] == "fhem_select"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"devices": ["SOMFY_8AE785"]})
+    assert result["reason"] == "fhem_import_done"
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, "SOMFY_8AE785")
+    assert entry is not None and entry.title == "Rollladen"
+    assert get_bus(hass).context.get("SOMFY_8AE785").reading("rolling_code") == "00A3"
+
+
+async def test_fhem_import_needs_input(hass: HomeAssistant, tmp_path: Path) -> None:
+    result = await _start(hass, tmp_path, {"fhem_text": "  "})
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "path_outside_config"}
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"fhem_cfg": "fhem/missing.cfg", "fhem_statefile": ""}
-    )
-    assert result["errors"] == {"base": "file_not_readable"}
+    assert result["errors"] == {"base": "fhem_nothing_given"}

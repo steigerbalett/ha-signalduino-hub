@@ -27,6 +27,8 @@ Minimum Home Assistant version: 2026.10.
   *Settings > Devices & services > Discovered*.
 - **Other ESP firmware**: *Add integration > Signalduino Hub for HA > Network*,
   host and telnet port (23; 24-26 for radios 2-4 of the multi-radio firmware).
+  Several ports at once (`23,24,25,26` or `23-26`) set up all radios of the
+  ESP in one go, one radio entry per port.
 - **USB**: *Add integration > Signalduino Hub for HA > USB*, serial port,
   57600 baud.
 
@@ -200,9 +202,11 @@ telegram (GS558). Do not rely on a radio receiver as the only alarm path.
 ## Moving from FHEM
 
 *Add integration → Signalduino Hub for HA → Take over devices from FHEM*
-reads FHEM's `fhem.cfg` and statefile (`log/fhem.save`). Copy both into the
-Home Assistant config folder first (e.g. `config/fhem/`); other folders are
-not read. Choose the devices; each becomes a device entry with
+takes FHEM's `fhem.cfg` and statefile (`log/fhem.save`) as uploaded files, or
+pasted text: lines of `fhem.cfg` or the raw definition of devices (FHEMWEB
+*Raw definition*, `list -r DEVICE`) with their `define`, `attr` and
+`setstate` lines. The uploaded files are not kept. Choose the devices; each
+becomes a device entry with
 
 - the define of FHEM (code, address, model words),
 - the attributes of the client module as device options (FHEM's own, like
@@ -295,7 +299,8 @@ neu starten. Mindestversion 2026.10.
 [SIGNALDuino-Firmware von steigerbalett](https://github.com/steigerbalett/SIGNALDuino)
 (ab dem Release mit mDNS) erscheint mit jedem Funkmodul unter *Einstellungen > Geräte & Dienste > Entdeckt*.
 Sonst *Integration hinzufügen > Signalduino Hub for HA* und *Netzwerk* (Host und Telnet-Port 23,
-24-26 für Modul 2-4) oder *USB* (serielle Schnittstelle, 57600 Baud). Ein Funkmodul kann nur
+24-26 für Modul 2-4; mehrere Ports auf einmal wie `23,24,25,26` oder `23-26` richten alle Funkmodule
+des ESP in einem Schritt ein, je Port ein Funkmodul) oder *USB* (serielle Schnittstelle, 57600 Baud). Ein Funkmodul kann nur
 ein Programm nutzen: das SIGNALduino-Gerät in FHEM vorher stoppen.
 
 **Je Funkmodul:** Verbindung, Firmware, letzter RSSI, Nachrichten pro Minute, Nachrichten
@@ -385,9 +390,10 @@ kommen als Ereignis *Unbekannte Nachricht*. **Rauchmelder nur Empfang:** Die Int
 Rauchmelder, sie haben keine Taster oder Schalter. Ein Funkempfänger ist kein Ersatz für die eigene
 Alarmierung der Melder.
 
-**Umzug von FHEM:** *Integration hinzufügen → Signalduino Hub for HA → Geräte aus FHEM übernehmen* liest
-`fhem.cfg` und das Statefile (`log/fhem.save`). Beide vorher in den Konfigurationsordner von Home
-Assistant kopieren (z. B. `config/fhem/`); andere Ordner werden nicht gelesen. Die ausgewählten Geräte
+**Umzug von FHEM:** *Integration hinzufügen → Signalduino Hub for HA → Geräte aus FHEM übernehmen* nimmt
+`fhem.cfg` und das Statefile (`log/fhem.save`) als hochgeladene Dateien oder eingefügten Text: Zeilen
+aus `fhem.cfg` oder die Raw definition von Geräten (FHEMWEB *Raw definition*, `list -r GERÄT`) mit ihren
+`define`-, `attr`- und `setstate`-Zeilen. Hochgeladene Dateien werden nicht aufbewahrt. Die ausgewählten Geräte
 werden mit dem define von FHEM, den Attributen des Moduls als Geräteoptionen (FHEM-eigene wie `room`,
 `icon`, `IODev` entfallen), dem alias als Namen, dem ersten FHEM-Raum als Bereich und den Readings
 angelegt; so laufen SOMFY-Rolling-Code und -Schlüssel, KeeLoq-Zähler und CUL_EM/Revolt-Summen weiter.

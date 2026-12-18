@@ -20,7 +20,7 @@
         },
         "data_description": {
           "host": "IP-Adresse oder Hostname des ESP.",
-          "port": "Telnet-Port des Funkmoduls: 23 für Modul 1, 24-26 für Modul 2-4 der Mehrfach-Firmware."
+          "port": "Telnet-Port des Funkmoduls: 23 für Modul 1, 24-26 für Modul 2-4 der Mehrfach-Firmware. Mehrere Funkmodule auf einmal: 23,24,25,26 oder 23-26 (je Port ein Funkmodul)."
         }
       },
       "serial": {
@@ -64,14 +64,16 @@
       },
       "fhem_import": {
         "title": "Geräte aus FHEM übernehmen",
-        "description": "Kopiere fhem.cfg und das Statefile (log/fhem.save) von FHEM in den Konfigurationsordner von Home Assistant ({config_dir}), z. B. in einen Ordner fhem. Die Geräte der SIGNALduino-Module werden mit ihren Attributen, ihrem FHEM-Raum als Bereich und ihren Readings (SOMFY-Rolling-Code, Zähler) angelegt. Stoppe FHEM vorher oder lösche die Geräte dort: zwei Systeme dürfen nicht mit demselben Rolling Code senden.",
+        "description": "Lade fhem.cfg und das Statefile (log/fhem.save) von FHEM hoch oder füge Definitionen ein. Die Geräte der SIGNALduino-Module werden mit ihren Attributen, ihrem FHEM-Raum als Bereich und ihren Readings (SOMFY-Rolling-Code, Zähler) angelegt. Die hochgeladenen Dateien werden nicht aufbewahrt. Stoppe FHEM vorher oder lösche die Geräte dort: zwei Systeme dürfen nicht mit demselben Rolling Code senden.",
         "data": {
           "fhem_cfg": "fhem.cfg",
-          "fhem_statefile": "Statefile (optional)"
+          "fhem_statefile": "Statefile (optional)",
+          "fhem_text": "Oder Definitionen einfügen"
         },
         "data_description": {
-          "fhem_cfg": "Pfad relativ zum Konfigurationsordner.",
-          "fhem_statefile": "Das Statefile von FHEM, Standard log/fhem.save. Ohne es starten SOMFY- und KeeLoq-Geräte mit Rolling Code 0 und müssen neu angelernt werden."
+          "fhem_cfg": "Die Datei fhem.cfg von FHEM (in FHEM: Edit files, fhem.cfg).",
+          "fhem_statefile": "Das Statefile von FHEM, Standard log/fhem.save. Ohne es starten SOMFY- und KeeLoq-Geräte mit Rolling Code 0 und müssen neu angelernt werden.",
+          "fhem_text": "Zeilen aus fhem.cfg oder die Raw definition von Geräten (FHEMWEB: Raw definition, oder list -r GERÄT) mit define-, attr- und setstate-Zeilen. Mehrere Geräte nacheinander."
         }
       },
       "fhem_select": {
@@ -85,8 +87,10 @@
     "error": {
       "cannot_connect": "Kein SIGNALduino hat geantwortet. Prüfe die Adresse und dass nicht gleichzeitig FHEM oder ein anderes Programm das Funkmodul nutzt.",
       "invalid_definition": "Keine gültige Definition.",
-      "path_outside_config": "Die Datei muss im Konfigurationsordner von Home Assistant liegen.",
-      "file_not_readable": "Die Datei konnte nicht gelesen werden."
+      "file_not_readable": "Die Datei konnte nicht gelesen werden.",
+      "invalid_ports": "Ports als 23, 23,24,25,26 oder 23-26 (höchstens 16).",
+      "cannot_connect_ports": "Auf Port {ports} hat kein SIGNALduino geantwortet. Prüfe die Adresse und dass nicht gleichzeitig FHEM oder ein anderes Programm das Funkmodul nutzt.",
+      "fhem_nothing_given": "fhem.cfg hochladen oder Definitionen einfügen."
     },
     "abort": {
       "already_configured": "Dieses Funkmodul oder Gerät ist schon eingerichtet.",

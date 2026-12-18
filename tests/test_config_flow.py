@@ -9,8 +9,9 @@ from homeassistant.config_entries import SOURCE_USER, SOURCE_ZEROCONF
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+import pytest
 
-from custom_components.signalduino_hub.config_flow import CannotConnect
+from custom_components.signalduino_hub.config_flow import CannotConnect, parse_ports
 from custom_components.signalduino_hub.const import DOMAIN
 
 from .fake_firmware import FakeFirmware
@@ -25,7 +26,7 @@ async def test_tcp(hass: HomeAssistant, firmware: FakeFirmware) -> None:
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tcp"})
     with patch("custom_components.signalduino_hub.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"host": "127.0.0.1", "port": firmware.port}
+            result["flow_id"], {"host": "127.0.0.1", "port": str(firmware.port)}
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"kind": "radio", "connection": "tcp", "host": "127.0.0.1", "port": firmware.port}
@@ -36,9 +37,42 @@ async def test_tcp_cannot_connect(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tcp"})
     with patch(PROBE, side_effect=CannotConnect):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "192.0.2.1", "port": 23})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "192.0.2.1", "port": "23"})
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "cannot_connect"}
+    assert result["errors"] == {"base": "cannot_connect_ports"}
+    assert result["description_placeholders"] == {"ports": "23"}
+
+
+async def test_tcp_several_ports(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tcp"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "192.0.2.1", "port": "23,x"})
+    assert result["errors"] == {"port": "invalid_ports"}
+    with (
+        patch(PROBE, return_value="V 4.0"),
+        patch("custom_components.signalduino_hub.async_setup_entry", return_value=True),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.1", "port": "23-25, 26"}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    ports = sorted(e.data["port"] for e in hass.config_entries.async_entries(DOMAIN))
+    assert ports == [23, 24, 25, 26]
+    # again: the configured ports are left out
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tcp"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "192.0.2.1", "port": "23-26"})
+    assert result["reason"] == "already_configured"
+
+
+def test_parse_ports() -> None:
+    assert parse_ports("23") == [23]
+    assert parse_ports("23,24;25 , 23") == [23, 24, 25]
+    assert parse_ports("23, 231-233") == [23, 231, 232, 233]
+    for bad in ("", "0", "26-23", "1-100", "x"):
+        with pytest.raises(ValueError):
+            parse_ports(bad)
 
 
 async def test_serial(hass: HomeAssistant) -> None:

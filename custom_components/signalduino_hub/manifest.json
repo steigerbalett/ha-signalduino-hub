@@ -3,13 +3,13 @@
   "name": "Signalduino Hub for HA",
   "codeowners": ["@steigerbalett"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["file_upload"],
   "documentation": "https://github.com/steigerbalett/ha-signalduino-hub",
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/steigerbalett/ha-signalduino-hub/issues",
   "loggers": ["pysignalduino"],
   "requirements": ["pysignalduino==0.7.0"],
-  "version": "2026.12.1-beta.8",
+  "version": "2026.12.1-beta.9",
   "zeroconf": ["_signalduino._tcp.local."]
 }

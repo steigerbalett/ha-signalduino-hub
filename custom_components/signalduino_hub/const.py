@@ -32,9 +32,10 @@ CONF_SEND_RADIO: Final = "send_radio"
 CONF_SELECT_MODEL: Final = "select_model"
 # entry.data of a device taken over from FHEM: its FHEM room, becomes the area once (then removed)
 CONF_FHEM_ROOM: Final = "fhem_room"
-# fhem_import step of the config flow
+# fhem_import step of the config flow: uploaded files (file_upload ids) or pasted text
 CONF_FHEM_CFG: Final = "fhem_cfg"
 CONF_FHEM_STATEFILE: Final = "fhem_statefile"
+CONF_FHEM_TEXT: Final = "fhem_text"
 CONF_FHEM_DEVICES: Final = "devices"
 
 # entry.options of a radio (FHEM attributes)
@@ -66,6 +67,7 @@ LONGID_MODULES: Final = frozenset({"SD_WS", "SD_WS07", "SD_WS09", "Hideki", "ORE
 REPLACE_BATTERY_SECONDS: Final = 120
 
 CONNECT_TIMEOUT: Final = 20.0
+MAX_PORTS: Final = 16  # ports of one SIGNALduino set up at once (the ESP32 fork has 4 radios: 23-26)
 TIMER_INTERVAL: Final = timedelta(seconds=5)  # module timers (Maverick inactivity, ...)
 STORAGE_KEY: Final = f"{DOMAIN}.devices"  # readings of the devices, like FHEM's statefile
 STORAGE_VERSION: Final = 1

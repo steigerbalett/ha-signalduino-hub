@@ -20,7 +20,7 @@
         },
         "data_description": {
           "host": "IP address or host name of the ESP.",
-          "port": "Telnet port of the radio: 23 for radio 1, 24-26 for radios 2-4 of the multi-radio firmware."
+          "port": "Telnet port of the radio: 23 for radio 1, 24-26 for radios 2-4 of the multi-radio firmware. Several radios at once: 23,24,25,26 or 23-26 (one radio entry per port)."
         }
       },
       "serial": {
@@ -64,14 +64,16 @@
       },
       "fhem_import": {
         "title": "Take over devices from FHEM",
-        "description": "Copy fhem.cfg and the statefile (log/fhem.save) of FHEM into the Home Assistant config folder ({config_dir}), e.g. into a folder fhem. The devices of the SIGNALduino modules are added with their attributes, their FHEM room as area and their readings (SOMFY rolling code, counters). Stop FHEM or delete the devices there first: two systems must not send with the same rolling code.",
+        "description": "Upload fhem.cfg and the statefile (log/fhem.save) of FHEM, or paste definitions. The devices of the SIGNALduino modules are added with their attributes, their FHEM room as area and their readings (SOMFY rolling code, counters). The uploaded files are not kept. Stop FHEM or delete the devices there first: two systems must not send with the same rolling code.",
         "data": {
           "fhem_cfg": "fhem.cfg",
-          "fhem_statefile": "Statefile (optional)"
+          "fhem_statefile": "Statefile (optional)",
+          "fhem_text": "Or paste definitions"
         },
         "data_description": {
-          "fhem_cfg": "Path relative to the config folder.",
-          "fhem_statefile": "FHEM's statefile, default log/fhem.save. Without it SOMFY and KeeLoq devices start with rolling code 0 and must be paired again."
+          "fhem_cfg": "The file fhem.cfg of FHEM (in FHEM: Edit files, fhem.cfg).",
+          "fhem_statefile": "FHEM's statefile, default log/fhem.save. Without it SOMFY and KeeLoq devices start with rolling code 0 and must be paired again.",
+          "fhem_text": "Lines of fhem.cfg or the raw definition of devices (FHEMWEB: Raw definition, or list -r DEVICE), with define, attr and setstate lines. Several devices one after another."
         }
       },
       "fhem_select": {
@@ -85,8 +87,10 @@
     "error": {
       "cannot_connect": "No SIGNALduino answered. Check the address and that FHEM or another program does not use the radio at the same time.",
       "invalid_definition": "Not a valid definition.",
-      "path_outside_config": "The file must lie in the Home Assistant config folder.",
-      "file_not_readable": "The file could not be read."
+      "file_not_readable": "The file could not be read.",
+      "invalid_ports": "Ports as 23, 23,24,25,26 or 23-26 (at most 16).",
+      "cannot_connect_ports": "No SIGNALduino answered on port {ports}. Check the address and that FHEM or another program does not use the radio at the same time.",
+      "fhem_nothing_given": "Upload fhem.cfg or paste definitions."
     },
     "abort": {
       "already_configured": "This radio or device is already set up.",
