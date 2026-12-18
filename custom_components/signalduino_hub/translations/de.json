@@ -8,7 +8,8 @@
         "menu_options": {
           "tcp": "Netzwerk (ESP, Telnet-Port)",
           "serial": "USB / serielle Schnittstelle",
-          "device_add": "Gerät per FHEM-define (Schalter, Steckdosen, ...)"
+          "device_add": "Gerät per FHEM-define (Schalter, Steckdosen, ...)",
+          "fhem_import": "Geräte aus FHEM übernehmen (fhem.cfg)"
         }
       },
       "tcp": {
@@ -60,16 +61,39 @@
           "module": "FHEM-Modul des Geräts.",
           "definition": "Die Worte nach dem Modul im FHEM-define, z. B. IT: F0FFFFFF0F 0F F0 oder 01011011101110110000000000 0 0001, FS20: 1234 01, SD_UT: Unitec_47031 00, SD_RSL: 74A400_1_1."
         }
+      },
+      "fhem_import": {
+        "title": "Geräte aus FHEM übernehmen",
+        "description": "Kopiere fhem.cfg und das Statefile (log/fhem.save) von FHEM in den Konfigurationsordner von Home Assistant ({config_dir}), z. B. in einen Ordner fhem. Die Geräte der SIGNALduino-Module werden mit ihren Attributen, ihrem FHEM-Raum als Bereich und ihren Readings (SOMFY-Rolling-Code, Zähler) angelegt. Stoppe FHEM vorher oder lösche die Geräte dort: zwei Systeme dürfen nicht mit demselben Rolling Code senden.",
+        "data": {
+          "fhem_cfg": "fhem.cfg",
+          "fhem_statefile": "Statefile (optional)"
+        },
+        "data_description": {
+          "fhem_cfg": "Pfad relativ zum Konfigurationsordner.",
+          "fhem_statefile": "Das Statefile von FHEM, Standard log/fhem.save. Ohne es starten SOMFY- und KeeLoq-Geräte mit Rolling Code 0 und müssen neu angelernt werden."
+        }
+      },
+      "fhem_select": {
+        "title": "Geräte auswählen",
+        "description": "Diese Geräte aus fhem.cfg können übernommen werden. Bereits eingerichtete Geräte fehlen in der Liste.",
+        "data": {
+          "devices": "Geräte"
+        }
       }
     },
     "error": {
       "cannot_connect": "Kein SIGNALduino hat geantwortet. Prüfe die Adresse und dass nicht gleichzeitig FHEM oder ein anderes Programm das Funkmodul nutzt.",
-      "invalid_definition": "Keine gültige Definition."
+      "invalid_definition": "Keine gültige Definition.",
+      "path_outside_config": "Die Datei muss im Konfigurationsordner von Home Assistant liegen.",
+      "file_not_readable": "Die Datei konnte nicht gelesen werden."
     },
     "abort": {
       "already_configured": "Dieses Funkmodul oder Gerät ist schon eingerichtet.",
       "reconfigure_successful": "Die Verbindung wurde geändert.",
-      "not_supported": "Für diesen Eintrag nicht möglich."
+      "not_supported": "Für diesen Eintrag nicht möglich.",
+      "fhem_import_done": "{count} Geräte übernommen.\n\nSIGNALduino-Funkmodule in fhem.cfg (hier als Funkmodul hinzufügen): {radios}\n\nNoch nicht portiert: {not_ported}\n\nNicht möglich: {errors}",
+      "fhem_nothing_new": "Kein neues Gerät eines portierten Moduls in fhem.cfg.\n\nSIGNALduino-Funkmodule in fhem.cfg: {radios}\n\nNoch nicht portiert: {not_ported}\n\nNicht möglich: {errors}"
     }
   },
   "options": {

@@ -9,7 +9,7 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/steigerbalett/ha-signalduino-hub/issues",
   "loggers": ["pysignalduino"],
-  "requirements": ["pysignalduino==0.5.0"],
-  "version": "2026.12.1-beta.5",
+  "requirements": ["pysignalduino==0.6.0"],
+  "version": "2026.12.1-beta.6",
   "zeroconf": ["_signalduino._tcp.local."]
 }

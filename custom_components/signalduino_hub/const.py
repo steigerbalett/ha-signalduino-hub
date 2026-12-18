@@ -30,6 +30,12 @@ CONF_DEFINITION: Final = "definition"
 CONF_SEND_RADIO: Final = "send_radio"
 # options flow of the SD_UT device unknown_please_select_model: FHEM's attr model
 CONF_SELECT_MODEL: Final = "select_model"
+# entry.data of a device taken over from FHEM: its FHEM room, becomes the area once (then removed)
+CONF_FHEM_ROOM: Final = "fhem_room"
+# fhem_import step of the config flow
+CONF_FHEM_CFG: Final = "fhem_cfg"
+CONF_FHEM_STATEFILE: Final = "fhem_statefile"
+CONF_FHEM_DEVICES: Final = "devices"
 
 # entry.options of a radio (FHEM attributes)
 CONF_WHITELIST: Final = "whitelist"

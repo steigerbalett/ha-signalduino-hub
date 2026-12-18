@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.1-beta.6
+
+Phase 7 of the port plan: moving from FHEM (pysignalduino 0.6.0).
+
+- Config flow *Take over devices from FHEM*: reads `fhem.cfg` and the
+  statefile from the config folder, offers the devices of the ported modules
+  and adds the chosen ones with define, attributes, alias, room (as area) and
+  readings (rolling codes and counters go on).
+- The summary names the SIGNALduino radios of `fhem.cfg`, modules not ported
+  yet and refused defines.
+
 ## 2026.12.1-beta.5
 
 Phase 6 of the port plan: thermostats and meters (pysignalduino 0.5.0).

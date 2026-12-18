@@ -173,6 +173,30 @@ FHEM; an ESP SIGNALduino is needed). Encrypted meters need the device option
 meter sensors, each data block a sensor `<n>_value`, its description is
 diagnostic. AES keys are left out of the diagnostics download.
 
+## Moving from FHEM
+
+*Add integration → Signalduino Hub for HA → Take over devices from FHEM*
+reads FHEM's `fhem.cfg` and statefile (`log/fhem.save`). Copy both into the
+Home Assistant config folder first (e.g. `config/fhem/`); other folders are
+not read. Choose the devices; each becomes a device entry with
+
+- the define of FHEM (code, address, model words),
+- the attributes of the client module as device options (FHEM's own, like
+  `room`, `icon` or `IODev`, are left out),
+- the alias as name and the first FHEM room as area (only if the device has
+  no area yet),
+- the readings, so SOMFY's rolling code and key, the KeeLoq counters and the
+  CUL_EM/Revolt totals go on.
+
+The summary lists the SIGNALduino radios of `fhem.cfg` (add them as radios),
+devices of modules that are not ported yet, and defines the module refused.
+
+**Stop FHEM first** (or delete the devices there): shutters with a rolling
+code ignore commands with an old code, so FHEM and Home Assistant must not
+both send to the same device. For a parallel run before the move (FHEM
+receives, Home Assistant only listens), `pysignalduino compare-fhem-log`
+shows where the decoding differs from FHEM's log.
+
 ## Options (like the FHEM attributes)
 
 whitelist_IDs, blacklist_IDs, maxMuMsgRepeat, doubleMsgCheck_IDs,
@@ -300,6 +324,18 @@ Jung; eigenes Modul, nur Empfang). AES- und KeeLoq-Schlüssel stehen nicht im Di
 `KeeLoq_NLF`); sie sind nicht Teil der Integration. **Siro und Fernotron:** Die FHEM-Module gibt es
 nicht unter einer freien Lizenz, deshalb sind es eigene Umsetzungen nach den dokumentierten
 Protokollen; Abweichungen bitte melden.
+
+**Umzug von FHEM:** *Integration hinzufügen → Signalduino Hub for HA → Geräte aus FHEM übernehmen* liest
+`fhem.cfg` und das Statefile (`log/fhem.save`). Beide vorher in den Konfigurationsordner von Home
+Assistant kopieren (z. B. `config/fhem/`); andere Ordner werden nicht gelesen. Die ausgewählten Geräte
+werden mit dem define von FHEM, den Attributen des Moduls als Geräteoptionen (FHEM-eigene wie `room`,
+`icon`, `IODev` entfallen), dem alias als Namen, dem ersten FHEM-Raum als Bereich und den Readings
+angelegt; so laufen SOMFY-Rolling-Code und -Schlüssel, KeeLoq-Zähler und CUL_EM/Revolt-Summen weiter.
+Die Zusammenfassung nennt die SIGNALduino-Funkmodule aus `fhem.cfg` (hier als Funkmodul hinzufügen),
+noch nicht portierte Module und abgelehnte defines. **Vorher FHEM stoppen** (oder die Geräte dort
+löschen): Rollläden mit Rolling Code ignorieren Befehle mit altem Code, FHEM und Home Assistant dürfen
+nicht beide an dasselbe Gerät senden. Für einen Parallelbetrieb vor dem Umzug zeigt
+`pysignalduino compare-fhem-log`, wo die Dekodierung vom FHEM-Log abweicht.
 
 **Optionen** wie die FHEM-Attribute: whitelist_IDs, blacklist_IDs, maxMuMsgRepeat,
 doubleMsgCheck_IDs, cc1101_frequency und *Neue Geräte automatisch hinzufügen*. Aus (Standard):

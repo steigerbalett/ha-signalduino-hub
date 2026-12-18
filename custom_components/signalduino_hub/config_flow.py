@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 import re
 from typing import Any
 
 from homeassistant.config_entries import (
+    SOURCE_IMPORT,
     SOURCE_INTEGRATION_DISCOVERY,
     ConfigEntry,
     ConfigFlow,
@@ -20,6 +22,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from pysignalduino import Signalduino, SignalduinoError, devices
 from pysignalduino.devices import DeviceContext, DeviceError, sd_ut
+from pysignalduino.fhem_import import FhemImport, read_fhem
 import voluptuous as vol
 
 from .const import (
@@ -32,6 +35,10 @@ from .const import (
     CONF_DEFINITION,
     CONF_DEVICE_ID,
     CONF_DOUBLE_MSG_CHECK_IDS,
+    CONF_FHEM_CFG,
+    CONF_FHEM_DEVICES,
+    CONF_FHEM_ROOM,
+    CONF_FHEM_STATEFILE,
     CONF_KIND,
     CONF_MAX_MU_MSG_REPEAT,
     CONF_MODEL,
@@ -107,6 +114,7 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._discovered: dict[str, Any] = {}
+        self._fhem: FhemImport | None = None
 
     @staticmethod
     @callback
@@ -121,7 +129,7 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
     # -- radios ----------------------------------------------------------
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="user", menu_options=["tcp", "serial", "device_add"])
+        return self.async_show_menu(step_id="user", menu_options=["tcp", "serial", "device_add", "fhem_import"])
 
     async def _async_create_radio(self, data: dict[str, Any], title: str) -> ConfigFlowResult:
         return self.async_create_entry(title=title, data={CONF_KIND: KIND_RADIO, **data})
@@ -282,6 +290,111 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
             return self._async_create_device()
         return await self.async_step_device_confirm()
 
+    # -- take over from FHEM ------------------------------------------------
+
+    async def async_step_fhem_import(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Read fhem.cfg and the statefile (copied into the HA config folder)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                self._fhem = await self.hass.async_add_executor_job(
+                    _read_fhem_files,
+                    self.hass.config.config_dir,
+                    user_input[CONF_FHEM_CFG],
+                    user_input.get(CONF_FHEM_STATEFILE) or "",
+                )
+            except PermissionError:
+                errors["base"] = "path_outside_config"
+            except (OSError, UnicodeError):
+                errors["base"] = "file_not_readable"
+            else:
+                if not self._new_fhem_devices():
+                    return self._fhem_summary([], "fhem_nothing_new")
+                return await self.async_step_fhem_select()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_FHEM_CFG, default="fhem/fhem.cfg"): str,
+                vol.Optional(CONF_FHEM_STATEFILE, default="fhem/fhem.save"): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="fhem_import",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
+            errors=errors,
+            description_placeholders={"config_dir": self.hass.config.config_dir},
+        )
+
+    def _new_fhem_devices(self) -> list[Any]:
+        assert self._fhem is not None
+        known = {entry.unique_id for entry in self._async_current_entries(include_ignore=False)}
+        return [device for device in self._fhem.devices if device.device_id not in known]
+
+    async def async_step_fhem_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose the devices to take over; each becomes a device entry with its FHEM readings."""
+        new = {device.device_id: device for device in self._new_fhem_devices()}
+        if user_input is not None:
+            chosen = [new[device_id] for device_id in user_input[CONF_FHEM_DEVICES] if device_id in new]
+            from . import get_bus
+
+            bus = get_bus(self.hass)
+            for device in chosen:
+                bus.async_import_readings(device.device_id, device.module, device.readings)
+                await self.hass.config_entries.flow.async_init(
+                    DOMAIN,
+                    context={"source": SOURCE_IMPORT},
+                    data={
+                        CONF_KIND: KIND_DEVICE,
+                        CONF_DEVICE_ID: device.device_id,
+                        CONF_MODULE: device.module,
+                        CONF_MODEL: device.model,
+                        CONF_PROTOCOL: "",
+                        CONF_DEFINITION: device.definition,
+                        CONF_ATTRIBUTES: device.attributes,
+                        CONF_FHEM_ROOM: device.room,
+                        CONF_NAME: device.alias or device.name,
+                    },
+                )
+            return self._fhem_summary(chosen, "fhem_import_done")
+        options = [
+            selector.SelectOptionDict(value=device_id, label=f"{d.name} ({d.module} {d.device_id}, {d.model})")
+            for device_id, d in new.items()
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_FHEM_DEVICES, default=list(new)): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=options, multiple=True)
+                ),
+            }
+        )
+        return self.async_show_form(step_id="fhem_select", data_schema=schema)
+
+    def _fhem_summary(self, chosen: list[Any], reason: str) -> ConfigFlowResult:
+        assert self._fhem is not None
+        fhem = self._fhem
+        return self.async_abort(
+            reason=reason,
+            description_placeholders={
+                "count": str(len(chosen)),
+                "radios": ", ".join(f"{r.name} ({r.definition})" for r in fhem.radios) or "-",
+                "not_ported": ", ".join(f"{d.name} ({d.module})" for d in fhem.not_ported) or "-",
+                "errors": "; ".join(fhem.errors) or "-",
+            },
+        )
+
+    async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        """A device taken over from FHEM (started by the fhem_select step)."""
+        if import_data.get(CONF_KIND) != KIND_DEVICE:
+            return self.async_abort(reason="not_supported")
+        await self.async_set_unique_id(import_data[CONF_DEVICE_ID])
+        self._abort_if_unique_id_configured()
+        data = {key: value for key, value in import_data.items() if key not in (CONF_ATTRIBUTES, CONF_NAME)}
+        data[CONF_VALUES] = {}
+        if not data.get(CONF_FHEM_ROOM):
+            data.pop(CONF_FHEM_ROOM, None)
+        return self.async_create_entry(
+            title=import_data[CONF_NAME], data=data, options={CONF_ATTRIBUTES: dict(import_data[CONF_ATTRIBUTES])}
+        )
+
     def _async_create_device(self) -> ConfigFlowResult:
         info = self._discovered
         return self.async_create_entry(
@@ -311,6 +424,19 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 "values": ", ".join(sorted(info.get("values") or {})) or "-",
             },
         )
+
+
+def _read_fhem_files(config_dir: str, cfg: str, statefile: str) -> FhemImport:
+    """In the executor: both files must lie in the HA config folder (no reading of other files)."""
+    base = Path(config_dir).resolve()
+
+    def _read(name: str) -> str:
+        path = (base / name.strip()).resolve()
+        if not path.is_relative_to(base):
+            raise PermissionError(name)
+        return path.read_text(encoding="utf-8", errors="replace")
+
+    return read_fhem(_read(cfg), _read(statefile) if statefile.strip() else "")
 
 
 _ATTRIBUTE_NAME = re.compile(r"[A-Za-z0-9_.-]+")

@@ -7,13 +7,23 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import area_registry as ar, config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 from pysignalduino import Protocols, devices
 
 from .bus import MessageBus
-from .const import CONF_ATTRIBUTES, CONF_DEFINITION, CONF_DEVICE_ID, CONF_KIND, CONF_MODULE, DOMAIN, KIND_DEVICE
+from .const import (
+    CONF_ATTRIBUTES,
+    CONF_DEFINITION,
+    CONF_DEVICE_ID,
+    CONF_FHEM_ROOM,
+    CONF_KIND,
+    CONF_MODULE,
+    DOMAIN,
+    KIND_DEVICE,
+)
+from .entity import device_device_info
 from .hub import RadioHub
 from .services import async_setup_services
 
@@ -82,6 +92,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) 
             dict(entry.options.get(CONF_ATTRIBUTES, {})),
             entry.data.get(CONF_DEFINITION),
         )
+        _assign_fhem_room(hass, entry)
         await hass.config_entries.async_forward_entry_setups(entry, DEVICE_PLATFORMS)
         return True
 
@@ -90,6 +101,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) 
     await hass.config_entries.async_forward_entry_setups(entry, RADIO_PLATFORMS)
     await hub.async_start()
     return True
+
+
+@callback
+def _assign_fhem_room(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> None:
+    """A device taken over from FHEM: its FHEM room becomes the area (once, if it has none yet)."""
+    room = entry.data.get(CONF_FHEM_ROOM)
+    if room is None:
+        return
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_device_info(entry))
+    if device.area_id is None and room:
+        areas = ar.async_get(hass)
+        area = areas.async_get_area_by_name(room) or areas.async_create(room)
+        dr.async_get(hass).async_update_device(device.id, area_id=area.id)
+    hass.config_entries.async_update_entry(
+        entry, data={key: value for key, value in entry.data.items() if key != CONF_FHEM_ROOM}
+    )
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> bool:

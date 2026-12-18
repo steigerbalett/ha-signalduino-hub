@@ -154,6 +154,22 @@ class MessageBus:
         self._added.add(device_id)
 
     @callback
+    def async_import_readings(self, device_id: str, module: str, readings: dict[str, tuple[str, float]]) -> None:
+        """Readings of a device taken over from FHEM's statefile (before its entry is set up).
+
+        They carry state that must not get lost on the move: SOMFY's rolling code and key, the
+        counters of SD_Keeloq, the totals of CUL_EM and Revolt.
+        """
+        saved = self._saved.setdefault(device_id, {"module": module, "readings": {}, "internals": {}})
+        saved["module"] = module
+        saved.setdefault("readings", {}).update({name: [value, when] for name, (value, when) in readings.items()})
+        record = self.context.get(device_id)
+        if record is not None and record.module == module and device_id not in self._added:
+            for name, (value, when) in readings.items():
+                record.readings[name] = Reading(value, when)
+        self._store.async_delay_save(self._data_to_save, SAVE_DELAY)
+
+    @callback
     def async_remove_device(self, device_id: str) -> None:
         """The device entry was deleted: forget the device, offer it again when it sends."""
         self._added.discard(device_id)

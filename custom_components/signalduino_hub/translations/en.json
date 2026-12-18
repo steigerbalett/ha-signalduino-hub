@@ -8,7 +8,8 @@
         "menu_options": {
           "tcp": "Network (ESP, telnet port)",
           "serial": "USB / serial port",
-          "device_add": "Device by its FHEM define (switches, sockets, ...)"
+          "device_add": "Device by its FHEM define (switches, sockets, ...)",
+          "fhem_import": "Take over devices from FHEM (fhem.cfg)"
         }
       },
       "tcp": {
@@ -60,16 +61,39 @@
           "module": "FHEM module of the device.",
           "definition": "The words after the module in FHEM's define, e.g. IT: F0FFFFFF0F 0F F0 or 01011011101110110000000000 0 0001, FS20: 1234 01, SD_UT: Unitec_47031 00, SD_RSL: 74A400_1_1."
         }
+      },
+      "fhem_import": {
+        "title": "Take over devices from FHEM",
+        "description": "Copy fhem.cfg and the statefile (log/fhem.save) of FHEM into the Home Assistant config folder ({config_dir}), e.g. into a folder fhem. The devices of the SIGNALduino modules are added with their attributes, their FHEM room as area and their readings (SOMFY rolling code, counters). Stop FHEM or delete the devices there first: two systems must not send with the same rolling code.",
+        "data": {
+          "fhem_cfg": "fhem.cfg",
+          "fhem_statefile": "Statefile (optional)"
+        },
+        "data_description": {
+          "fhem_cfg": "Path relative to the config folder.",
+          "fhem_statefile": "FHEM's statefile, default log/fhem.save. Without it SOMFY and KeeLoq devices start with rolling code 0 and must be paired again."
+        }
+      },
+      "fhem_select": {
+        "title": "Choose devices",
+        "description": "These devices of fhem.cfg can be taken over. Devices that are already set up are not listed.",
+        "data": {
+          "devices": "Devices"
+        }
       }
     },
     "error": {
       "cannot_connect": "No SIGNALduino answered. Check the address and that FHEM or another program does not use the radio at the same time.",
-      "invalid_definition": "Not a valid definition."
+      "invalid_definition": "Not a valid definition.",
+      "path_outside_config": "The file must lie in the Home Assistant config folder.",
+      "file_not_readable": "The file could not be read."
     },
     "abort": {
       "already_configured": "This radio or device is already set up.",
       "reconfigure_successful": "The connection was changed.",
-      "not_supported": "Not supported for this entry."
+      "not_supported": "Not supported for this entry.",
+      "fhem_import_done": "{count} devices taken over.\n\nSIGNALduino radios in fhem.cfg (add them here as radios): {radios}\n\nNot ported yet: {not_ported}\n\nNot possible: {errors}",
+      "fhem_nothing_new": "No new device of a ported module in fhem.cfg.\n\nSIGNALduino radios in fhem.cfg: {radios}\n\nNot ported yet: {not_ported}\n\nNot possible: {errors}"
     }
   },
   "options": {
