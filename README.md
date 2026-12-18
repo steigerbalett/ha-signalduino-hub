@@ -253,7 +253,9 @@ messages no protocol decoded. Please attach it to issues about new devices.
 
 ## License
 
-GPL-3.0-or-later, like FHEM SIGNALduino.
+GPL-3.0-or-later, like FHEM SIGNALduino. The icon contains the FHEM logo
+(house with smile) of the [FHEM project](https://fhem.de), drawn after
+`www/images/default/fhemicon.png` of the FHEM repository.
 
 ---
 
@@ -390,3 +392,6 @@ gibt die Firmware-Befehle zurück).
 `list`). Der Diagnose-Download eines Funkmoduls enthält Firmware, CC1101-Konfiguration,
 Protokollliste (RFFHEM-Commit), die letzten 50 Nachrichten und die letzten 25 nicht dekodierten
 Rohnachrichten. Bitte bei Issues zu neuen Geräten anhängen.
+
+**Icon:** Das Icon enthält das FHEM-Logo (Haus mit Lächeln) des [FHEM-Projekts](https://fhem.de),
+nachgezeichnet nach `www/images/default/fhemicon.png` aus dem FHEM-Repository.
