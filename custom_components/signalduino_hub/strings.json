@@ -52,7 +52,7 @@
       },
       "device_add": {
         "title": "Add device",
-        "description": "For devices that only receive (a socket, a dimmer): nothing to discover, so they are added like FHEM's define <name> <module> <definition>. Remotes, sensors and switches that send are found by themselves. {error}",
+        "description": "For devices that only receive (a socket, a dimmer): nothing to discover, so they are added like FHEM's define NAME MODULE DEFINITION. Remotes, sensors and switches that send are found by themselves. {error}",
         "data": {
           "module": "Module",
           "definition": "Definition"
@@ -120,7 +120,7 @@
       },
       "device": {
         "title": "Device settings",
-        "description": "FHEM attributes of this {module} device, one per line: name value (like attr <device> name value). The words of FHEM's define after the code are attributes too: {define_params}. Examples: offset-temp -0.5, max-deviation-temp 3, corr1 0.5. {error}",
+        "description": "FHEM attributes of this {module} device, one per line: name value (like attr DEVICE name value). The words of FHEM's define after the code are attributes too: {define_params}. Examples: offset-temp -0.5, max-deviation-temp 3, corr1 0.5. {error}",
         "data": {
           "attributes": "Attributes",
           "send_radio": "Radio that sends",
@@ -223,7 +223,7 @@
         "ping": "Ping (P)",
         "config": "Message types (CG)",
         "ccconf": "CC1101 configuration (C0DnF)",
-        "ccreg": "CC1101 register (C<nn>, 99 = all)",
+        "ccreg": "CC1101 register (Cnn, 99 = all)",
         "ccpatable": "CC1101 transmit power (C3E)"
       }
     },
@@ -258,7 +258,7 @@
         },
         "message": {
           "name": "Message",
-          "description": "P<id>#<bits or 0x hex>[#R<repeats>][#C<clock>][#F<frequency>], e.g. P3#is11111F0FF0F0#R6."
+          "description": "PNN#BITS (NN = protocol id; BITS or 0x HEX), optional #R repeats, #C clock, #F frequency, e.g. P3#is11111F0FF0F0#R6."
         }
       }
     },
@@ -332,7 +332,7 @@
     },
     "send_command": {
       "name": "Send command",
-      "description": "Sends a set command of a device, like FHEM's set <device> <command> <arguments>, e.g. on-for-timer 60 of an FS20 device. Returns the firmware commands.",
+      "description": "Sends a set command of a device, like FHEM's set DEVICE COMMAND ARGUMENTS, e.g. on-for-timer 60 of an FS20 device. Returns the firmware commands.",
       "fields": {
         "device_id": {
           "name": "Device",

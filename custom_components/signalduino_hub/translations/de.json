@@ -52,7 +52,7 @@
       },
       "device_add": {
         "title": "Gerät hinzufügen",
-        "description": "Für Geräte, die nur empfangen (Steckdose, Dimmer): Sie senden nichts, das gefunden werden könnte, und werden deshalb wie in FHEM mit define <Name> <Modul> <Definition> angelegt. Fernbedienungen, Sensoren und Schalter, die selbst senden, werden von allein gefunden. {error}",
+        "description": "Für Geräte, die nur empfangen (Steckdose, Dimmer): Sie senden nichts, das gefunden werden könnte, und werden deshalb wie in FHEM mit define NAME MODUL DEFINITION angelegt. Fernbedienungen, Sensoren und Schalter, die selbst senden, werden von allein gefunden. {error}",
         "data": {
           "module": "Modul",
           "definition": "Definition"
@@ -120,7 +120,7 @@
       },
       "device": {
         "title": "Geräteeinstellungen",
-        "description": "FHEM-Attribute dieses {module}-Geräts, eins pro Zeile: Name Wert (wie attr <Gerät> Name Wert). Die Worte nach dem Code im FHEM-define sind ebenfalls Attribute: {define_params}. Beispiele: offset-temp -0.5, max-deviation-temp 3, corr1 0.5. {error}",
+        "description": "FHEM-Attribute dieses {module}-Geräts, eins pro Zeile: Name Wert (wie attr GERÄT Name Wert). Die Worte nach dem Code im FHEM-define sind ebenfalls Attribute: {define_params}. Beispiele: offset-temp -0.5, max-deviation-temp 3, corr1 0.5. {error}",
         "data": {
           "attributes": "Attribute",
           "send_radio": "Sendendes Funkmodul",
@@ -223,7 +223,7 @@
         "ping": "Ping (P)",
         "config": "Nachrichtentypen (CG)",
         "ccconf": "CC1101-Konfiguration (C0DnF)",
-        "ccreg": "CC1101-Register (C<nn>, 99 = alle)",
+        "ccreg": "CC1101-Register (Cnn, 99 = alle)",
         "ccpatable": "CC1101-Sendeleistung (C3E)"
       }
     },
@@ -258,7 +258,7 @@
         },
         "message": {
           "name": "Nachricht",
-          "description": "P<id>#<Bits oder 0x Hex>[#R<Wiederholungen>][#C<Takt>][#F<Frequenz>], z. B. P3#is11111F0FF0F0#R6."
+          "description": "PNN#BITS (NN = Protokoll-ID; BITS oder 0x HEX), optional #R Wiederholungen, #C Takt, #F Frequenz, z. B. P3#is11111F0FF0F0#R6."
         }
       }
     },
@@ -332,7 +332,7 @@
     },
     "send_command": {
       "name": "Befehl senden",
-      "description": "Sendet einen set-Befehl eines Geräts wie FHEM set <Gerät> <Befehl> <Argumente>, z. B. on-for-timer 60 eines FS20-Geräts. Gibt die Firmware-Befehle zurück.",
+      "description": "Sendet einen set-Befehl eines Geräts wie FHEM set GERÄT BEFEHL ARGUMENTE, z. B. on-for-timer 60 eines FS20-Geräts. Gibt die Firmware-Befehle zurück.",
       "fields": {
         "device_id": {
           "name": "Gerät",

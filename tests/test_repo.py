@@ -41,3 +41,19 @@ def test_services_documented() -> None:
     assert set(services) == set(en["services"])
     for name, service in services.items():
         assert set(service["fields"]) == set(en["services"][name]["fields"]), name
+
+
+def test_translations_have_no_html() -> None:
+    """hassfest refuses strings with < or > (they look like HTML)."""
+    for path in [COMPONENT / "strings.json", *(COMPONENT / "translations").glob("*.json")]:
+        text = path.read_text(encoding="utf-8")
+        assert "<" not in text and ">" not in text, path.name
+
+
+def test_brand_icon() -> None:
+    from PIL import Image
+
+    for name, size in (("icon.png", 256), ("icon@2x.png", 512)):
+        with Image.open(COMPONENT / "brand" / name) as image:
+            assert image.size == (size, size)
+            assert image.mode == "RGBA"

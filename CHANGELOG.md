@@ -13,6 +13,8 @@ Phase 8 of the port plan: more EU devices and smoke alarms (pysignalduino 0.7.0)
 - New rfmodes in `set_cc1101` (Ecowitt_868, Hekatron_868, MAX_868, ...).
 - Entities for CO2, PM1/PM4, soil moisture, water leaks, tamper, tire
   pressure, tank level distance, MAX! valve and target temperature.
+- Brand icon in `custom_components/signalduino_hub/brand/` (HACS check).
+- Texts without `<...>` placeholders (hassfest refuses them as HTML).
 
 ## 2026.12.1-beta.6
 
