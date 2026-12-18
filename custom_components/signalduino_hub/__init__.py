@@ -14,11 +14,15 @@ from pysignalduino import Protocols, devices
 
 from .bus import MessageBus
 from .const import (
+    CONF_ADDRESS,
     CONF_ATTRIBUTES,
     CONF_DEFINITION,
     CONF_DEVICE_ID,
+    CONF_DEVICE_LONGIDS,
     CONF_FHEM_ROOM,
     CONF_KIND,
+    CONF_LONGIDS,
+    CONF_MINSECS,
     CONF_MODULE,
     DOMAIN,
     KIND_DEVICE,
@@ -64,6 +68,15 @@ async def async_get_protocols(hass: HomeAssistant) -> Protocols:
     return protocols
 
 
+@callback
+def apply_bus_settings(hass: HomeAssistant) -> None:
+    """longids and minsecs from the options of the radios (all radios carry the same values)."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if not is_device_entry(entry) and CONF_LONGIDS in entry.options:
+            get_bus(hass).apply_settings(str(entry.options[CONF_LONGIDS]), entry.options.get(CONF_MINSECS))
+            return
+
+
 def is_device_entry(entry: ConfigEntry) -> bool:
     return entry.data.get(CONF_KIND) == KIND_DEVICE
 
@@ -73,6 +86,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await hass.async_add_executor_job(devices.modules)
     bus = get_bus(hass)
     await bus.async_load()
+    from .control import EVENT_MODULES
+
+    bus.set_event_modules(frozenset(EVENT_MODULES))
+    apply_bus_settings(hass)
 
     @callback
     def _stop(_event: Event) -> None:
@@ -91,6 +108,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) 
             entry.data[CONF_MODULE],
             dict(entry.options.get(CONF_ATTRIBUTES, {})),
             entry.data.get(CONF_DEFINITION),
+            longids=entry.data.get(CONF_DEVICE_LONGIDS, ""),  # older entries: longids was never set
+            address=entry.data.get(CONF_ADDRESS),
         )
         _assign_fhem_room(hass, entry)
         await hass.config_entries.async_forward_entry_setups(entry, DEVICE_PLATFORMS)

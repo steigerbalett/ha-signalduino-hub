@@ -227,6 +227,23 @@ whitelist_IDs, blacklist_IDs, maxMuMsgRepeat, doubleMsgCheck_IDs,
 cc1101_frequency, and *Add new devices automatically*. Off (default): a new
 device is offered under *Discovered* and can be added or ignored.
 
+For all radios (the devices are shared, saving one radio's options sets them
+in every radio):
+
+- **longids** as in FHEM: `1` = long ids for all, `0` = none, or a list of
+  models (`BresserTemeo,SD_WS07_TH`). Empty (default) = the FHEM default of
+  each module, as without the attribute in FHEM. A change applies to devices
+  found from then on; devices added before keep their id.
+- **minsecs** (default 10 s): a device that sends the same values again
+  within this time does not update its entities, which saves database
+  entries. Remotes, doorbells and other button presses are not affected.
+  The device option `minsecs <seconds>` overrides it per device (`0` = off).
+
+**LaCrosse battery change:** a LaCrosse sensor sends with a new id after a
+new battery. Press the button *Battery replaced* of the device, then put in
+the battery within 120 seconds: the first new id with the new-battery flag
+becomes this device (FHEM's `replaceBatteryForSec`).
+
 ## Actions (admin only)
 
 | Action | FHEM |
@@ -383,6 +400,16 @@ nicht beide an dasselbe Gerät senden. Für einen Parallelbetrieb vor dem Umzug 
 **Optionen** wie die FHEM-Attribute: whitelist_IDs, blacklist_IDs, maxMuMsgRepeat,
 doubleMsgCheck_IDs, cc1101_frequency und *Neue Geräte automatisch hinzufügen*. Aus (Standard):
 ein neues Gerät erscheint unter *Entdeckt* und kann hinzugefügt oder ignoriert werden.
+Für alle Funkmodule gemeinsam (die Geräte teilen sich alle Funkmodule; gespeichert wird in jedem):
+**longids** wie in FHEM (`1` = alle, `0` = keine, oder Modelle mit Komma; leer = FHEM-Standard je Modul).
+Eine Änderung gilt für ab dann gefundene Geräte, vorhandene behalten ihre ID. **minsecs** (Standard 10 s):
+Sendet ein Gerät innerhalb dieser Zeit dieselben Werte erneut, werden seine Entitäten nicht aktualisiert
+(weniger Datenbankeinträge). Tastendrücke von Fernbedienungen und Klingeln sind ausgenommen. Je Gerät
+mit der Geräteoption `minsecs <Sekunden>` änderbar (`0` = aus).
+
+**LaCrosse-Batteriewechsel:** Nach einem Batteriewechsel sendet ein LaCrosse-Sensor mit neuer ID. Den
+Taster *Batterie gewechselt* des Geräts drücken und innerhalb von 120 Sekunden die Batterie einlegen: die
+erste neue ID mit Neue-Batterie-Kennung wird zu diesem Gerät (FHEM `replaceBatteryForSec`).
 
 **Aktionen (nur Admin):** `send_raw` (FHEM `set raw`), `send_msg` (`set sendMsg`), `get`
 (`get ...`, gibt die Antwort zurück), `set_cc1101` (`set cc1101_*`, `attr rfmode`, `set rfmodeTemp`), `send_command` (`set <Gerät> <Befehl>`,

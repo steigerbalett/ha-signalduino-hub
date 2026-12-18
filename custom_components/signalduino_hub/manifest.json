@@ -10,6 +10,6 @@
   "issue_tracker": "https://github.com/steigerbalett/ha-signalduino-hub/issues",
   "loggers": ["pysignalduino"],
   "requirements": ["pysignalduino==0.7.0"],
-  "version": "2026.12.1-beta.7",
+  "version": "2026.12.1-beta.8",
   "zeroconf": ["_signalduino._tcp.local."]
 }

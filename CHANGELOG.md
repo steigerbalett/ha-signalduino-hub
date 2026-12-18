@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026.12.1-beta.8
+
+- Radio options for all radios: `longids` (empty = each module's FHEM
+  default; a change applies to new devices only, older devices keep their
+  id) and `minsecs` (default 10 s: the same values of a device within this
+  time do not update its entities; button presses are not affected; device
+  option `minsecs` per device).
+- LaCrosse: button *Battery replaced* (FHEM `replaceBatteryForSec`, 120 s);
+  the device keeps its entities with the new sensor id.
+
 ## 2026.12.1-beta.7
 
 Phase 8 of the port plan: more EU devices and smoke alarms (pysignalduino 0.7.0).

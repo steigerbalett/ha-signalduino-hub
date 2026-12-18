@@ -44,12 +44,26 @@ CONF_MAX_MU_MSG_REPEAT: Final = "max_mu_msg_repeat"
 CONF_DOUBLE_MSG_CHECK_IDS: Final = "double_msg_check_ids"
 CONF_CC1101_FREQUENCY: Final = "cc1101_frequency"
 CONF_AUTO_ADD: Final = "auto_add_devices"
+# entry.options of every radio, the same in all of them (the devices are shared by all radios):
+# FHEM's IO attributes longids ("" = not set, each module's default) and minsecs (seconds)
+CONF_LONGIDS: Final = "longids"
+CONF_MINSECS: Final = "minsecs"
+# entry.data of a device of a module that uses longids: the longids it was created with
+CONF_DEVICE_LONGIDS: Final = "longids"
+# entry.data of a LaCrosse device: the sensor id after a battery change (FHEM changes the DEF)
+CONF_ADDRESS: Final = "address"
 
 DEFAULT_TCP_PORT: Final = 23
 DEFAULT_BAUDRATE: Final = 57600
 DEFAULT_MAX_MU_MSG_REPEAT: Final = 4
 DEFAULT_CC1101_FREQUENCY: Final = 433.92
 DEFAULT_AUTO_ADD: Final = False
+DEFAULT_LONGIDS: Final = ""
+DEFAULT_MINSECS: Final = 10
+# modules whose device ids depend on longids
+LONGID_MODULES: Final = frozenset({"SD_WS", "SD_WS07", "SD_WS09", "Hideki", "OREGON", "CUL_TCM97001"})
+# LaCrosse: button "battery replaced" accepts a new sensor id for so many seconds
+REPLACE_BATTERY_SECONDS: Final = 120
 
 CONNECT_TIMEOUT: Final = 20.0
 TIMER_INTERVAL: Final = timedelta(seconds=5)  # module timers (Maverick inactivity, ...)

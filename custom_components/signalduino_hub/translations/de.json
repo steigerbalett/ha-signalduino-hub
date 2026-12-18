@@ -107,7 +107,9 @@
           "max_mu_msg_repeat": "Max. Wiederholungen je MU-Nachricht (maxMuMsgRepeat)",
           "double_msg_check_ids": "Protokolle, die zweimal empfangen werden müssen (doubleMsgCheck_IDs)",
           "cc1101_frequency": "Frequenz des CC1101 (cc1101_frequency)",
-          "auto_add_devices": "Neue Geräte automatisch hinzufügen"
+          "auto_add_devices": "Neue Geräte automatisch hinzufügen",
+          "longids": "Lange Geräte-IDs (longids, für alle Funkmodule)",
+          "minsecs": "Gleiche Werte nicht erneut innerhalb von (minsecs, für alle Funkmodule)"
         },
         "data_description": {
           "whitelist": "Protokoll-IDs durch Komma getrennt, z. B. 7,33,44. Leer = alle Protokolle.",
@@ -115,7 +117,9 @@
           "max_mu_msg_repeat": "Wie viele dekodierte Kopien einer MU-Nachricht weitergegeben werden (FHEM-Standard 4).",
           "double_msg_check_ids": "Gegen Fehlempfang: diese IDs werden nur verwendet, wenn dieselbe Nachricht zweimal hintereinander kommt.",
           "cc1101_frequency": "Damit wird die Sendeleistung (patable) für 433 oder 868 MHz angezeigt.",
-          "auto_add_devices": "Aus: neue Geräte erscheinen unter gefundenen Geräten und können hinzugefügt oder ignoriert werden. Ein: sie werden sofort hinzugefügt (auch die Wetterstation des Nachbarn)."
+          "auto_add_devices": "Aus: neue Geräte erscheinen unter gefundenen Geräten und können hinzugefügt oder ignoriert werden. Ein: sie werden sofort hinzugefügt (auch die Wetterstation des Nachbarn).",
+          "longids": "Wie longids in FHEM: 1 = alle, 0 = keine oder Modelle mit Komma getrennt (z. B. BresserTemeo,SD_WS07_TH). Leer = FHEM-Standard des jeweiligen Moduls. Eine Änderung gilt für ab jetzt gefundene Geräte; vorhandene Geräte behalten ihre ID.",
+          "minsecs": "Sendet ein Gerät innerhalb dieser Zeit wieder dieselben Werte, werden seine Entitäten nicht aktualisiert (weniger Datenbankeinträge). Fernbedienungen und Klingeln sind ausgenommen. Je Gerät: Geräteoption minsecs. 0 = aus."
         }
       },
       "device": {
@@ -142,6 +146,11 @@
     "binary_sensor": {
       "connection": {
         "name": "Verbindung"
+      }
+    },
+    "button": {
+      "replace_battery": {
+        "name": "Batterie gewechselt"
       }
     },
     "event": {

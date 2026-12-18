@@ -3,6 +3,9 @@
     "binary_sensor": {
       "connection": { "default": "mdi:lan-connect", "state": { "off": "mdi:lan-disconnect" } }
     },
+    "button": {
+      "replace_battery": { "default": "mdi:battery-sync" }
+    },
     "event": {
       "unknown_message": { "default": "mdi:radio-tower" },
       "button_press": { "default": "mdi:gesture-tap-button" }

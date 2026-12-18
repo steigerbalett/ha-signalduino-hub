@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
+import contextlib
 import dataclasses
 from dataclasses import dataclass, field
 import logging
@@ -34,6 +35,7 @@ from pysignalduino import DecodedMessage, SendError, SignalduinoError, devices
 from pysignalduino.devices import DeviceContext, DeviceError, DeviceMessage, Reading
 
 from .const import (
+    CONF_ADDRESS,
     CONF_DEFINITION,
     CONF_DEVICE_ID,
     CONF_KIND,
@@ -42,9 +44,12 @@ from .const import (
     CONF_PROTOCOL,
     CONF_SEND_RADIO,
     CROSS_RADIO_WINDOW,
+    DEFAULT_LONGIDS,
+    DEFAULT_MINSECS,
     DOMAIN,
     EVENT_MESSAGE,
     KIND_DEVICE,
+    LONGID_MODULES,
     SIGNAL_DEVICE_MESSAGE,
     STORAGE_KEY,
     STORAGE_VERSION,
@@ -98,6 +103,13 @@ class MessageBus:
         self.radios: dict[str, Any] = {}  # title -> RadioHub (no import: hub imports the bus)
         self.last_radio: dict[str, str] = {}  # device id -> title of the radio that heard it first, last time
         self._define_attributes: dict[str, dict[str, str]] = {}  # attributes FHEM's define set (model, ...)
+        # FHEM's IO attributes longids and minsecs, the same for all radios (options of the radio entries)
+        self.longids: str = DEFAULT_LONGIDS
+        self.minsecs: float = DEFAULT_MINSECS
+        self._entry_longids: dict[str, str] = {}  # device id -> longids its entry was created with
+        self._last_sent: dict[str, tuple[float, tuple[tuple[str, Any], ...]]] = {}  # device id -> minsecs check
+        self._replacing: dict[str, Any] = {}  # LaCrosse device id -> its record while a new battery is awaited
+        self._event_modules: frozenset[str] = frozenset()  # devices that report button presses: no minsecs
 
     async def async_load(self) -> None:
         """Read the saved readings and start the module timers."""
@@ -120,6 +132,21 @@ class MessageBus:
             self._due = None
 
     @callback
+    def apply_settings(self, longids: str | None, minsecs: float | None) -> None:
+        """The longids and minsecs options (of the radios; None: keep)."""
+        if longids is not None:
+            self.longids = longids.strip()
+            if self.longids:
+                self.context.io_attributes["longids"] = self.longids
+            else:
+                self.context.io_attributes.pop("longids", None)  # each module's own default, as in FHEM
+        if minsecs is not None:
+            self.minsecs = max(float(minsecs), 0.0)
+
+    def set_event_modules(self, modules: frozenset[str]) -> None:
+        self._event_modules = modules
+
+    @callback
     def register_radio(self, hub: Any) -> None:
         self.radios[hub.title] = hub
 
@@ -130,7 +157,14 @@ class MessageBus:
 
     @callback
     def async_add_device(
-        self, device_id: str, module: str, attributes: dict[str, str], definition: str | None = None
+        self,
+        device_id: str,
+        module: str,
+        attributes: dict[str, str],
+        definition: str | None = None,
+        *,
+        longids: str | None = None,
+        address: str | None = None,
     ) -> None:
         """A device entry is set up: FHEM's define with the entry's attributes and the saved readings."""
         record = self.context.get(device_id)
@@ -152,6 +186,10 @@ class MessageBus:
         defaults = self._define_attributes.setdefault(device_id, dict(record.attributes))
         record.attributes = {**defaults, **attributes}
         self._added.add(device_id)
+        if module in LONGID_MODULES:
+            self._entry_longids[device_id] = longids if longids is not None else self.longids
+        if address and address != device_id:
+            self.context.devices[address] = record  # LaCrosse after a battery change: the new id finds the device
 
     @callback
     def async_import_readings(self, device_id: str, module: str, readings: dict[str, tuple[str, float]]) -> None:
@@ -173,7 +211,13 @@ class MessageBus:
     def async_remove_device(self, device_id: str) -> None:
         """The device entry was deleted: forget the device, offer it again when it sends."""
         self._added.discard(device_id)
+        record = self.context.get(device_id)
+        for key in [key for key, other in self.context.devices.items() if other is record and key != device_id]:
+            del self.context.devices[key]
         self.context.remove(device_id)
+        self._entry_longids.pop(device_id, None)
+        self._last_sent.pop(device_id, None)
+        self._replacing.pop(device_id, None)
         self._saved.pop(device_id, None)
         self._seen.pop(device_id, None)
         self._offered.discard(device_id)
@@ -301,8 +345,8 @@ class MessageBus:
 
     def _prune(self, now: float) -> None:
         for device_id, record in list(self.context.devices.items()):
-            if device_id in self._added:
-                continue
+            if device_id in self._added or record.device_id in self._added:
+                continue  # an added device, or the old sensor id of one (LaCrosse battery change)
             last = max((reading.time for reading in record.readings.values()), default=0.0)
             if now - last > FORGET_AFTER:
                 self.context.remove(device_id)
@@ -340,12 +384,93 @@ class MessageBus:
                 "module": msg.clientmodule,
             },
         )
-        for device in devices.decode(msg, self.context):
+        for device in self._decode(msg):
             self.last_radio[device.device_id] = radio
             self._device_message(device, auto_add)
         self._send_timer_writes()
         self._schedule_due()
         return True
+
+    def _decode(self, msg: DecodedMessage) -> list[DeviceMessage]:
+        """devices.decode, with the longids of older device entries.
+
+        A changed longids applies to new devices only: a sensor whose entry was created with
+        another longids would get another device id. If no entry has the id of the message,
+        it is decoded again with the longids of the older entries.
+        """
+        legacy = sorted({value for value in self._entry_longids.values() if value != self.longids})
+        if not legacy:
+            found = devices.decode(msg, self.context)
+            self._check_replaced()
+            return found
+        before = set(self.context.devices)
+        found = devices.decode(msg, self.context)
+        if not found or any(d.device_id in self._added or d.module not in LONGID_MODULES for d in found):
+            self._check_replaced()
+            return found
+        current = self.longids
+        try:
+            for value in legacy:
+                self._forget_new(before)
+                self.apply_settings(value, None)
+                again = devices.decode(msg, self.context)
+                if any(d.device_id in self._added for d in again):
+                    return again
+            self._forget_new(before)
+        finally:
+            self.apply_settings(current, None)
+        return devices.decode(msg, self.context)
+
+    def _forget_new(self, before: set[str]) -> None:
+        for device_id in [d for d in self.context.devices if d not in before and d not in self._added]:
+            self.context.remove(device_id)
+
+    @callback
+    def async_replace_battery(self, device_id: str, seconds: int) -> None:
+        """LaCrosse replaceBatteryForSec: the next new sensor id with a new battery becomes this device."""
+        from pysignalduino.devices import lacrosse
+
+        record = self.context.get(device_id)
+        if record is None:
+            raise ServiceValidationError(f"{device_id} is not known")
+        record.device_id = device_id  # an alias key (old address) must not be the record's name
+        lacrosse.replace_battery(self.context, device_id, seconds)
+        self._replacing[device_id] = record
+
+    def _check_replaced(self) -> None:
+        """LaCrosse renamed a waiting device to the new sensor id: keep the device, remember the id."""
+        for device_id, record in list(self._replacing.items()):
+            if record.device_id != device_id:
+                address = record.device_id
+                record.device_id = device_id
+                for key in [key for key, other in self.context.devices.items() if other is record]:
+                    del self.context.devices[key]  # the address before this battery change
+                self.context.devices[device_id] = record
+                self.context.devices[address] = record
+                del self._replacing[device_id]
+                _LOGGER.info("%s: new battery, sensor id now %s", device_id, address)
+                entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, device_id)
+                if entry is not None:
+                    self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_ADDRESS: address})
+            elif not record.internals.get("replaceBattery"):
+                del self._replacing[device_id]
+
+    def _too_soon(self, device: DeviceMessage) -> bool:
+        """minsecs: the same values of a device again within so many seconds are not passed on."""
+        if device.module in self._event_modules:
+            return False  # a button pressed twice is two presses
+        record = self.context.get(device.device_id)
+        limit = self.minsecs
+        if record is not None and "minsecs" in record.attributes:
+            with contextlib.suppress(ValueError):
+                limit = float(record.attributes["minsecs"])
+        now = self._clock()
+        key = tuple((value.name, value.value) for value in device.values)
+        last = self._last_sent.get(device.device_id)
+        if last is not None and last[1] == key and now - last[0] < limit:
+            return True
+        self._last_sent[device.device_id] = (now, key)
+        return False
 
     def has_device_module(self, msg: DecodedMessage) -> bool:
         return (msg.clientmodule or "") in devices.modules()
@@ -354,7 +479,7 @@ class MessageBus:
         self.last_device_message[device.device_id] = device
         entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, device.device_id)
         if entry is not None:
-            if entry.source != SOURCE_IGNORE and entry.disabled_by is None:
+            if entry.source != SOURCE_IGNORE and entry.disabled_by is None and not self._too_soon(device):
                 async_dispatcher_send(self.hass, SIGNAL_DEVICE_MESSAGE.format(device.device_id), device)
                 self._store.async_delay_save(self._data_to_save, SAVE_DELAY)
             return

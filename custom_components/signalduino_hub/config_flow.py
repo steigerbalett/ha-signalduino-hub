@@ -34,13 +34,16 @@ from .const import (
     CONF_CONNECTION,
     CONF_DEFINITION,
     CONF_DEVICE_ID,
+    CONF_DEVICE_LONGIDS,
     CONF_DOUBLE_MSG_CHECK_IDS,
     CONF_FHEM_CFG,
     CONF_FHEM_DEVICES,
     CONF_FHEM_ROOM,
     CONF_FHEM_STATEFILE,
     CONF_KIND,
+    CONF_LONGIDS,
     CONF_MAX_MU_MSG_REPEAT,
+    CONF_MINSECS,
     CONF_MODEL,
     CONF_MODULE,
     CONF_PROTOCOL,
@@ -61,6 +64,7 @@ from .const import (
     DOMAIN,
     KIND_DEVICE,
     KIND_RADIO,
+    LONGID_MODULES,
 )
 from .hub import transport_from_data
 
@@ -389,6 +393,7 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         data = {key: value for key, value in import_data.items() if key not in (CONF_ATTRIBUTES, CONF_NAME)}
         data[CONF_VALUES] = {}
+        data.update(self._longids(data[CONF_MODULE]))
         if not data.get(CONF_FHEM_ROOM):
             data.pop(CONF_FHEM_ROOM, None)
         return self.async_create_entry(
@@ -407,8 +412,17 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_PROTOCOL: info[CONF_PROTOCOL],
                 CONF_VALUES: dict(info.get("values") or {}),
                 CONF_DEFINITION: info.get(CONF_DEFINITION),
+                **self._longids(info[CONF_MODULE]),
             },
         )
+
+    def _longids(self, module: str) -> dict[str, str]:
+        """The longids a device is created with (a later change of the option applies to new devices only)."""
+        if module not in LONGID_MODULES:
+            return {}
+        from . import get_bus
+
+        return {CONF_DEVICE_LONGIDS: get_bus(self.hass).longids}
 
     async def async_step_device_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
@@ -466,9 +480,19 @@ class SignalduinoHubOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if self.config_entry.data.get(CONF_KIND) == KIND_DEVICE:
             return await self.async_step_device()
+        from . import get_bus
+
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            user_input[CONF_LONGIDS] = str(user_input.get(CONF_LONGIDS, "")).strip()
+            shared = {CONF_LONGIDS: user_input[CONF_LONGIDS], CONF_MINSECS: user_input[CONF_MINSECS]}
+            for other in self.hass.config_entries.async_entries(DOMAIN):  # the same in every radio
+                if other.entry_id != self.config_entry.entry_id and other.data.get(CONF_KIND) != KIND_DEVICE:
+                    self.hass.config_entries.async_update_entry(other, options={**other.options, **shared})
+            result = self.async_create_entry(data=user_input)
+            get_bus(self.hass).apply_settings(user_input[CONF_LONGIDS], user_input[CONF_MINSECS])
+            return result
         options = self.config_entry.options
+        bus = get_bus(self.hass)
         schema = vol.Schema(
             {
                 vol.Optional(CONF_WHITELIST, default=options.get(CONF_WHITELIST, "")): str,
@@ -487,6 +511,13 @@ class SignalduinoHubOptionsFlow(OptionsFlowWithReload):
                     )
                 ),
                 vol.Required(CONF_AUTO_ADD, default=options.get(CONF_AUTO_ADD, DEFAULT_AUTO_ADD)): bool,
+                # for all radios (the devices are shared)
+                vol.Optional(CONF_LONGIDS, default=bus.longids): str,
+                vol.Required(CONF_MINSECS, default=bus.minsecs): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0, max=3600, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
+                    )
+                ),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

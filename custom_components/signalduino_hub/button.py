@@ -8,8 +8,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from pysignalduino import devices
 
-from . import SignalduinoConfigEntry, is_device_entry
-from .const import CONF_MODULE
+from . import SignalduinoConfigEntry, get_bus, is_device_entry
+from .const import CONF_MODULE, REPLACE_BATTERY_SECONDS
 from .control import DeviceControlEntity, async_setup_controls, device_controls
 
 
@@ -24,6 +24,8 @@ async def async_setup_entry(
         return [DeviceButton(entry, command, enabled=not found.main) for command in found.buttons]
 
     async_setup_controls(hass, entry, make, async_add_entities)
+    if entry.data[CONF_MODULE] == "LaCrosse":
+        async_add_entities([BatteryReplacedButton(entry)])
 
 
 class DeviceButton(DeviceControlEntity, ButtonEntity):
@@ -38,3 +40,18 @@ class DeviceButton(DeviceControlEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.async_send(self.command)
+
+
+class BatteryReplacedButton(DeviceControlEntity, ButtonEntity):
+    """LaCrosse: FHEM's set replaceBatteryForSec. A sensor sends with a new id after a battery change;
+    the next new id with the new-battery flag within the time becomes this device."""
+
+    _attr_translation_key = "replace_battery"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_assumed_state = False
+
+    def __init__(self, entry: SignalduinoConfigEntry) -> None:
+        super().__init__(entry, "replace_battery")
+
+    async def async_press(self) -> None:
+        get_bus(self.hass).async_replace_battery(self.device_id, REPLACE_BATTERY_SECONDS)
