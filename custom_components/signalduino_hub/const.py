@@ -1,0 +1,47 @@
+"""Constants of Signalduino Hub for HA."""
+
+from __future__ import annotations
+
+from typing import Final
+
+DOMAIN: Final = "signalduino_hub"
+
+# entry.data
+CONF_KIND: Final = "kind"
+KIND_RADIO: Final = "radio"
+KIND_DEVICE: Final = "device"
+CONF_CONNECTION: Final = "connection"
+CONNECTION_TCP: Final = "tcp"
+CONNECTION_SERIAL: Final = "serial"
+CONF_SERIAL_PORT: Final = "serial_port"
+CONF_BAUDRATE: Final = "baudrate"
+CONF_RADIO: Final = "radio"  # radio number of a multi-radio ESP (TXT record), 1..4
+CONF_DEVICE_ID: Final = "device_id"
+CONF_MODULE: Final = "module"
+CONF_MODEL: Final = "model"
+CONF_PROTOCOL: Final = "protocol"
+CONF_VALUES: Final = "values"  # value name -> unit, seen so far (entities are created from it)
+
+# entry.options of a radio (FHEM attributes)
+CONF_WHITELIST: Final = "whitelist"
+CONF_BLACKLIST: Final = "blacklist"
+CONF_MAX_MU_MSG_REPEAT: Final = "max_mu_msg_repeat"
+CONF_DOUBLE_MSG_CHECK_IDS: Final = "double_msg_check_ids"
+CONF_CC1101_FREQUENCY: Final = "cc1101_frequency"
+CONF_AUTO_ADD: Final = "auto_add_devices"
+
+DEFAULT_TCP_PORT: Final = 23
+DEFAULT_BAUDRATE: Final = 57600
+DEFAULT_MAX_MU_MSG_REPEAT: Final = 4
+DEFAULT_CC1101_FREQUENCY: Final = 433.92
+DEFAULT_AUTO_ADD: Final = False
+
+CONNECT_TIMEOUT: Final = 20.0
+# the same dmsg from another radio within this time is the same transmission
+CROSS_RADIO_WINDOW: Final = 2.0
+
+EVENT_MESSAGE: Final = "signalduino_hub_message"
+SIGNAL_RADIO_UPDATE: Final = "signalduino_hub_radio_update_{}"
+SIGNAL_DEVICE_MESSAGE: Final = "signalduino_hub_device_{}"
+
+MANUFACTURER: Final = "RFD-FHEM"

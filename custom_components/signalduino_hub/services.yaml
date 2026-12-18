@@ -1,0 +1,113 @@
+send_raw:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: signalduino_hub
+    command:
+      required: true
+      example: "CG"
+      selector:
+        text:
+
+send_msg:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: signalduino_hub
+    message:
+      required: true
+      example: "P3#is11111F0FF0F0#R6"
+      selector:
+        text:
+
+get:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: signalduino_hub
+    command:
+      required: true
+      selector:
+        select:
+          translation_key: get_command
+          options:
+            - version
+            - freeram
+            - uptime
+            - cmds
+            - ping
+            - config
+            - ccconf
+            - ccreg
+            - ccpatable
+    argument:
+      example: "99"
+      selector:
+        text:
+
+set_cc1101:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: signalduino_hub
+    frequency:
+      example: 433.92
+      selector:
+        number:
+          min: 300
+          max: 928
+          step: 0.001
+          unit_of_measurement: MHz
+          mode: box
+    bandwidth:
+      selector:
+        select:
+          options: ["58", "68", "81", "102", "116", "135", "162", "203", "232", "270", "325", "406", "464", "541", "650", "812"]
+    rampl:
+      selector:
+        select:
+          options: ["24", "27", "30", "33", "36", "38", "40", "42"]
+    sensitivity:
+      selector:
+        select:
+          options: ["4", "8", "12", "16"]
+    patable:
+      selector:
+        select:
+          options: ["-30_dBm", "-20_dBm", "-15_dBm", "-10_dBm", "-5_dBm", "0_dBm", "5_dBm", "7_dBm", "10_dBm"]
+    data_rate:
+      selector:
+        number:
+          min: 0.025
+          max: 1621.83
+          step: 0.01
+          unit_of_measurement: kBaud
+          mode: box
+    deviation:
+      selector:
+        number:
+          min: 1.59
+          max: 380.86
+          step: 0.01
+          unit_of_measurement: kHz
+          mode: box
+    registers:
+      example: '["0D21", "0E65"]'
+      selector:
+        object:
+    rfmode:
+      example: "Lacrosse_mode1"
+      selector:
+        text:
+    temporary:
+      default: false
+      selector:
+        boolean:

@@ -1,0 +1,258 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add SIGNALduino",
+        "description": "How is the SIGNALduino connected? An ESP with the SIGNALDuino firmware of steigerbalett announces every radio by itself.",
+        "menu_options": {
+          "tcp": "Network (ESP, telnet port)",
+          "serial": "USB / serial port"
+        }
+      },
+      "tcp": {
+        "title": "SIGNALduino in the network",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP address or host name of the ESP.",
+          "port": "Telnet port of the radio: 23 for radio 1, 24-26 for radios 2-4 of the multi-radio firmware."
+        }
+      },
+      "serial": {
+        "title": "SIGNALduino on USB",
+        "data": {
+          "serial_port": "Serial port",
+          "baudrate": "Baud rate"
+        },
+        "data_description": {
+          "baudrate": "57600 for the SIGNALduino firmware."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "SIGNALduino found",
+        "description": "Add {name} ({host})?"
+      },
+      "device_confirm": {
+        "title": "New device received",
+        "description": "A radio received a device that is not set up yet.\n\nDevice: {device_id}\nModel: {model}\nModule: {module}, protocol {protocol}\nValues: {values}\n\nAdd it? Choose **Ignore** in the list of discovered devices for a neighbour's device."
+      },
+      "reconfigure": {
+        "title": "Change connection",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "serial_port": "Serial port",
+          "baudrate": "Baud rate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No SIGNALduino answered. Check the address and that FHEM or another program does not use the radio at the same time."
+    },
+    "abort": {
+      "already_configured": "This radio or device is already set up.",
+      "reconfigure_successful": "The connection was changed.",
+      "not_supported": "Not supported for this entry."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Radio settings",
+        "description": "The settings work like the attributes of the FHEM SIGNALduino device.",
+        "data": {
+          "whitelist": "Only these protocols (whitelist_IDs)",
+          "blacklist": "Not these protocols (blacklist_IDs)",
+          "max_mu_msg_repeat": "Max. repeats per MU message (maxMuMsgRepeat)",
+          "double_msg_check_ids": "Protocols that must be received twice (doubleMsgCheck_IDs)",
+          "cc1101_frequency": "Frequency of the CC1101 (cc1101_frequency)",
+          "auto_add_devices": "Add new devices automatically"
+        },
+        "data_description": {
+          "whitelist": "Comma separated protocol ids, e.g. 7,33,44. Empty = all protocols.",
+          "blacklist": "Comma separated protocol ids that are ignored.",
+          "max_mu_msg_repeat": "How many decoded copies of one MU message are passed on (FHEM default 4).",
+          "double_msg_check_ids": "Against false receptions: these ids are only used if the same message comes twice in a row.",
+          "cc1101_frequency": "Used to show the transmit power (patable) for 433 or 868 MHz.",
+          "auto_add_devices": "Off: new devices are offered under discovered devices and can be added or ignored. On: they are added at once (also the neighbour's weather station)."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "Connection"
+      }
+    },
+    "event": {
+      "unknown_message": {
+        "name": "Unknown message",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "dmsg": "Decoded, no device module yet",
+              "undecoded": "Not decoded"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "firmware": {
+        "name": "Firmware"
+      },
+      "rssi": {
+        "name": "Last RSSI"
+      },
+      "messages_per_minute": {
+        "name": "Messages per minute"
+      },
+      "messages": {
+        "name": "Messages"
+      },
+      "cc1101_frequency": {
+        "name": "CC1101 frequency"
+      },
+      "state": {
+        "name": "State"
+      },
+      "button": {
+        "name": "Button"
+      }
+    }
+  },
+  "exceptions": {
+    "not_a_radio": {
+      "message": "{entry} is no SIGNALduino radio of this integration."
+    },
+    "not_loaded": {
+      "message": "{entry} is not loaded."
+    },
+    "not_connected": {
+      "message": "{entry} is not connected or not initialized."
+    },
+    "command_failed": {
+      "message": "The SIGNALduino did not take the command: {error}"
+    },
+    "unknown_rfmode": {
+      "message": "Unknown rfmode {rfmode}. Possible: {rfmodes}"
+    }
+  },
+  "selector": {
+    "get_command": {
+      "options": {
+        "version": "Firmware version (V)",
+        "freeram": "Free RAM (R)",
+        "uptime": "Uptime (t)",
+        "cmds": "Commands of the firmware (?)",
+        "ping": "Ping (P)",
+        "config": "Message types (CG)",
+        "ccconf": "CC1101 configuration (C0DnF)",
+        "ccreg": "CC1101 register (C<nn>, 99 = all)",
+        "ccpatable": "CC1101 transmit power (C3E)"
+      }
+    }
+  },
+  "services": {
+    "send_raw": {
+      "name": "Send raw command",
+      "description": "Sends a firmware command as it is (FHEM: set raw).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Radio",
+          "description": "The SIGNALduino radio."
+        },
+        "command": {
+          "name": "Command",
+          "description": "Firmware command, e.g. CG, XE or SR;R=3;P0=...;D=...;"
+        }
+      }
+    },
+    "send_msg": {
+      "name": "Send message",
+      "description": "Sends a message of a protocol (FHEM: set sendMsg). Returns the firmware command.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Radio",
+          "description": "The SIGNALduino radio."
+        },
+        "message": {
+          "name": "Message",
+          "description": "P<id>#<bits or 0x hex>[#R<repeats>][#C<clock>][#F<frequency>], e.g. P3#is11111F0FF0F0#R6."
+        }
+      }
+    },
+    "get": {
+      "name": "Query firmware",
+      "description": "Asks the firmware and returns the answer (FHEM: get).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Radio",
+          "description": "The SIGNALduino radio."
+        },
+        "command": {
+          "name": "Query",
+          "description": "What to ask."
+        },
+        "argument": {
+          "name": "Argument",
+          "description": "Register for ccreg (e.g. 10, 99 = all)."
+        }
+      }
+    },
+    "set_cc1101": {
+      "name": "Set CC1101",
+      "description": "Changes settings of the CC1101 receiver (FHEM: set cc1101_*, attr rfmode). Only the given fields are changed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Radio",
+          "description": "The SIGNALduino radio."
+        },
+        "frequency": {
+          "name": "Frequency",
+          "description": "Receive and send frequency in MHz."
+        },
+        "bandwidth": {
+          "name": "Bandwidth",
+          "description": "Receive bandwidth in kHz."
+        },
+        "rampl": {
+          "name": "Receive amplification",
+          "description": "rAmpl in dB."
+        },
+        "sensitivity": {
+          "name": "Sensitivity",
+          "description": "Sensitivity in dB."
+        },
+        "patable": {
+          "name": "Transmit power",
+          "description": "PA table value."
+        },
+        "data_rate": {
+          "name": "Data rate",
+          "description": "Data rate in kBaud (xFSK)."
+        },
+        "deviation": {
+          "name": "Deviation",
+          "description": "Frequency deviation in kHz (xFSK)."
+        },
+        "registers": {
+          "name": "Registers",
+          "description": "Registers as list of 4 hex digits (register + value), e.g. [\"0D21\", \"0E65\"]."
+        },
+        "rfmode": {
+          "name": "rfmode",
+          "description": "Receive mode of the protocol list, e.g. SlowRF, Lacrosse_mode1, Lacrosse_mode2."
+        },
+        "temporary": {
+          "name": "Only temporary",
+          "description": "Writes the rfmode only to the chip, the EEPROM keeps its configuration (FHEM: set rfmodeTemp; firmware must know w/CV/WR)."
+        }
+      }
+    }
+  }
+}

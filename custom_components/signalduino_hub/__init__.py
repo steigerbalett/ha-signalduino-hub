@@ -1,0 +1,83 @@
+"""Signalduino Hub for HA: SIGNALduino radios without FHEM."""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.util.hass_dict import HassKey
+from pysignalduino import Protocols
+
+from .bus import MessageBus
+from .const import CONF_DEVICE_ID, CONF_KIND, DOMAIN, KIND_DEVICE
+from .hub import RadioHub
+from .services import async_setup_services
+
+_LOGGER = logging.getLogger(__name__)
+
+RADIO_PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.SENSOR]
+DEVICE_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+BUS_KEY: HassKey[MessageBus] = HassKey(DOMAIN)
+PROTOCOLS_KEY: HassKey[Protocols] = HassKey(f"{DOMAIN}_protocols")
+
+type SignalduinoConfigEntry = ConfigEntry[RadioHub | None]
+
+
+def get_bus(hass: HomeAssistant) -> MessageBus:
+    bus = hass.data.get(BUS_KEY)
+    if bus is None:
+        bus = hass.data[BUS_KEY] = MessageBus(hass)
+    return bus
+
+
+async def async_get_protocols(hass: HomeAssistant) -> Protocols:
+    """The protocol table, read once (in the executor: it is a 190 kB file)."""
+    protocols = hass.data.get(PROTOCOLS_KEY)
+    if protocols is None:
+        protocols = hass.data[PROTOCOLS_KEY] = await hass.async_add_executor_job(Protocols)
+    return protocols
+
+
+def is_device_entry(entry: ConfigEntry) -> bool:
+    return entry.data.get(CONF_KIND) == KIND_DEVICE
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    get_bus(hass)
+    async_setup_services(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> bool:
+    if is_device_entry(entry):
+        entry.runtime_data = None
+        await hass.config_entries.async_forward_entry_setups(entry, DEVICE_PLATFORMS)
+        return True
+
+    hub = RadioHub(hass, entry, get_bus(hass), await async_get_protocols(hass))
+    entry.runtime_data = hub
+    await hass.config_entries.async_forward_entry_setups(entry, RADIO_PLATFORMS)
+    await hub.async_start()
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> bool:
+    if is_device_entry(entry):
+        return await hass.config_entries.async_unload_platforms(entry, DEVICE_PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, RADIO_PLATFORMS)
+    hub = getattr(entry, "runtime_data", None)
+    if unloaded and hub is not None:
+        await hub.async_stop()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> None:
+    if is_device_entry(entry):
+        get_bus(hass).async_forget_offer(entry.data[CONF_DEVICE_ID])

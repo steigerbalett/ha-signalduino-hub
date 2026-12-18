@@ -1,0 +1,258 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "SIGNALduino hinzufügen",
+        "description": "Wie ist der SIGNALduino angeschlossen? Ein ESP mit der SIGNALDuino-Firmware von steigerbalett meldet jedes Funkmodul von selbst an.",
+        "menu_options": {
+          "tcp": "Netzwerk (ESP, Telnet-Port)",
+          "serial": "USB / serielle Schnittstelle"
+        }
+      },
+      "tcp": {
+        "title": "SIGNALduino im Netzwerk",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des ESP.",
+          "port": "Telnet-Port des Funkmoduls: 23 für Modul 1, 24-26 für Modul 2-4 der Mehrfach-Firmware."
+        }
+      },
+      "serial": {
+        "title": "SIGNALduino an USB",
+        "data": {
+          "serial_port": "Serielle Schnittstelle",
+          "baudrate": "Baudrate"
+        },
+        "data_description": {
+          "baudrate": "57600 für die SIGNALduino-Firmware."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "SIGNALduino gefunden",
+        "description": "{name} ({host}) hinzufügen?"
+      },
+      "device_confirm": {
+        "title": "Neues Gerät empfangen",
+        "description": "Ein Funkmodul hat ein Gerät empfangen, das noch nicht eingerichtet ist.\n\nGerät: {device_id}\nModell: {model}\nModul: {module}, Protokoll {protocol}\nWerte: {values}\n\nHinzufügen? Für ein Gerät des Nachbarn in der Liste der gefundenen Geräte **Ignorieren** wählen."
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "serial_port": "Serielle Schnittstelle",
+          "baudrate": "Baudrate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kein SIGNALduino hat geantwortet. Prüfe die Adresse und dass nicht gleichzeitig FHEM oder ein anderes Programm das Funkmodul nutzt."
+    },
+    "abort": {
+      "already_configured": "Dieses Funkmodul oder Gerät ist schon eingerichtet.",
+      "reconfigure_successful": "Die Verbindung wurde geändert.",
+      "not_supported": "Für diesen Eintrag nicht möglich."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen des Funkmoduls",
+        "description": "Die Einstellungen entsprechen den Attributen des SIGNALduino-Geräts in FHEM.",
+        "data": {
+          "whitelist": "Nur diese Protokolle (whitelist_IDs)",
+          "blacklist": "Diese Protokolle nicht (blacklist_IDs)",
+          "max_mu_msg_repeat": "Max. Wiederholungen je MU-Nachricht (maxMuMsgRepeat)",
+          "double_msg_check_ids": "Protokolle, die zweimal empfangen werden müssen (doubleMsgCheck_IDs)",
+          "cc1101_frequency": "Frequenz des CC1101 (cc1101_frequency)",
+          "auto_add_devices": "Neue Geräte automatisch hinzufügen"
+        },
+        "data_description": {
+          "whitelist": "Protokoll-IDs durch Komma getrennt, z. B. 7,33,44. Leer = alle Protokolle.",
+          "blacklist": "Protokoll-IDs durch Komma getrennt, die ignoriert werden.",
+          "max_mu_msg_repeat": "Wie viele dekodierte Kopien einer MU-Nachricht weitergegeben werden (FHEM-Standard 4).",
+          "double_msg_check_ids": "Gegen Fehlempfang: diese IDs werden nur verwendet, wenn dieselbe Nachricht zweimal hintereinander kommt.",
+          "cc1101_frequency": "Damit wird die Sendeleistung (patable) für 433 oder 868 MHz angezeigt.",
+          "auto_add_devices": "Aus: neue Geräte erscheinen unter gefundenen Geräten und können hinzugefügt oder ignoriert werden. Ein: sie werden sofort hinzugefügt (auch die Wetterstation des Nachbarn)."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "Verbindung"
+      }
+    },
+    "event": {
+      "unknown_message": {
+        "name": "Unbekannte Nachricht",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "dmsg": "Dekodiert, noch ohne Gerätemodul",
+              "undecoded": "Nicht dekodiert"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "firmware": {
+        "name": "Firmware"
+      },
+      "rssi": {
+        "name": "Letzter RSSI"
+      },
+      "messages_per_minute": {
+        "name": "Nachrichten pro Minute"
+      },
+      "messages": {
+        "name": "Nachrichten"
+      },
+      "cc1101_frequency": {
+        "name": "CC1101-Frequenz"
+      },
+      "state": {
+        "name": "Zustand"
+      },
+      "button": {
+        "name": "Taste"
+      }
+    }
+  },
+  "exceptions": {
+    "not_a_radio": {
+      "message": "{entry} ist kein SIGNALduino-Funkmodul dieser Integration."
+    },
+    "not_loaded": {
+      "message": "{entry} ist nicht geladen."
+    },
+    "not_connected": {
+      "message": "{entry} ist nicht verbunden oder nicht initialisiert."
+    },
+    "command_failed": {
+      "message": "Der SIGNALduino hat den Befehl nicht angenommen: {error}"
+    },
+    "unknown_rfmode": {
+      "message": "Unbekannter rfmode {rfmode}. Möglich: {rfmodes}"
+    }
+  },
+  "selector": {
+    "get_command": {
+      "options": {
+        "version": "Firmware-Version (V)",
+        "freeram": "Freier RAM (R)",
+        "uptime": "Laufzeit (t)",
+        "cmds": "Befehle der Firmware (?)",
+        "ping": "Ping (P)",
+        "config": "Nachrichtentypen (CG)",
+        "ccconf": "CC1101-Konfiguration (C0DnF)",
+        "ccreg": "CC1101-Register (C<nn>, 99 = alle)",
+        "ccpatable": "CC1101-Sendeleistung (C3E)"
+      }
+    }
+  },
+  "services": {
+    "send_raw": {
+      "name": "Rohbefehl senden",
+      "description": "Sendet einen Firmware-Befehl unverändert (FHEM: set raw).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Funkmodul",
+          "description": "Das SIGNALduino-Funkmodul."
+        },
+        "command": {
+          "name": "Befehl",
+          "description": "Firmware-Befehl, z. B. CG, XE oder SR;R=3;P0=...;D=...;"
+        }
+      }
+    },
+    "send_msg": {
+      "name": "Nachricht senden",
+      "description": "Sendet eine Nachricht eines Protokolls (FHEM: set sendMsg). Gibt den Firmware-Befehl zurück.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Funkmodul",
+          "description": "Das SIGNALduino-Funkmodul."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "P<id>#<Bits oder 0x Hex>[#R<Wiederholungen>][#C<Takt>][#F<Frequenz>], z. B. P3#is11111F0FF0F0#R6."
+        }
+      }
+    },
+    "get": {
+      "name": "Firmware abfragen",
+      "description": "Fragt die Firmware und gibt die Antwort zurück (FHEM: get).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Funkmodul",
+          "description": "Das SIGNALduino-Funkmodul."
+        },
+        "command": {
+          "name": "Abfrage",
+          "description": "Was abgefragt wird."
+        },
+        "argument": {
+          "name": "Argument",
+          "description": "Register für ccreg (z. B. 10, 99 = alle)."
+        }
+      }
+    },
+    "set_cc1101": {
+      "name": "CC1101 einstellen",
+      "description": "Ändert Einstellungen des CC1101-Empfängers (FHEM: set cc1101_*, attr rfmode). Nur die angegebenen Felder werden geändert.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Funkmodul",
+          "description": "Das SIGNALduino-Funkmodul."
+        },
+        "frequency": {
+          "name": "Frequenz",
+          "description": "Empfangs- und Sendefrequenz in MHz."
+        },
+        "bandwidth": {
+          "name": "Bandbreite",
+          "description": "Empfangsbandbreite in kHz."
+        },
+        "rampl": {
+          "name": "Empfangsverstärkung",
+          "description": "rAmpl in dB."
+        },
+        "sensitivity": {
+          "name": "Empfindlichkeit",
+          "description": "Empfindlichkeit in dB."
+        },
+        "patable": {
+          "name": "Sendeleistung",
+          "description": "Wert der PA-Tabelle."
+        },
+        "data_rate": {
+          "name": "Datenrate",
+          "description": "Datenrate in kBaud (xFSK)."
+        },
+        "deviation": {
+          "name": "Frequenzhub",
+          "description": "Frequenzhub in kHz (xFSK)."
+        },
+        "registers": {
+          "name": "Register",
+          "description": "Register als Liste aus 4 Hex-Ziffern (Register + Wert), z. B. [\"0D21\", \"0E65\"]."
+        },
+        "rfmode": {
+          "name": "rfmode",
+          "description": "Empfangsmodus aus der Protokollliste, z. B. SlowRF, Lacrosse_mode1, Lacrosse_mode2."
+        },
+        "temporary": {
+          "name": "Nur vorübergehend",
+          "description": "Schreibt den rfmode nur in den Chip, das EEPROM behält seine Konfiguration (FHEM: set rfmodeTemp; die Firmware muss w/CV/WR kennen)."
+        }
+      }
+    }
+  }
+}

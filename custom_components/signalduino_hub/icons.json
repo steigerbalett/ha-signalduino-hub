@@ -1,0 +1,24 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "connection": { "default": "mdi:lan-connect", "state": { "off": "mdi:lan-disconnect" } }
+    },
+    "event": {
+      "unknown_message": { "default": "mdi:radio-tower" }
+    },
+    "sensor": {
+      "firmware": { "default": "mdi:chip" },
+      "messages_per_minute": { "default": "mdi:message-flash-outline" },
+      "messages": { "default": "mdi:counter" },
+      "cc1101_frequency": { "default": "mdi:sine-wave" },
+      "state": { "default": "mdi:remote" },
+      "button": { "default": "mdi:gesture-tap-button" }
+    }
+  },
+  "services": {
+    "send_raw": { "service": "mdi:console-line" },
+    "send_msg": { "service": "mdi:send" },
+    "get": { "service": "mdi:help-network-outline" },
+    "set_cc1101": { "service": "mdi:tune-vertical" }
+  }
+}
