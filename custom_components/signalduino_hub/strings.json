@@ -113,7 +113,8 @@
           "cc1101_frequency": "Frequency of the CC1101 (cc1101_frequency)",
           "auto_add_devices": "Add new devices automatically",
           "longids": "Long device ids (longids, for all radios)",
-          "minsecs": "Same values not again within (minsecs, for all radios)"
+          "minsecs": "Same values not again within (minsecs, for all radios)",
+          "hide_undecoded": "No event for undecodable messages"
         },
         "data_description": {
           "whitelist": "Comma separated protocol ids, e.g. 7,33,44. Empty = all protocols.",
@@ -123,7 +124,8 @@
           "cc1101_frequency": "Used to show the transmit power (patable) for 433 or 868 MHz.",
           "auto_add_devices": "Off: new devices are offered under discovered devices and can be added or ignored. On: they are added at once (also the neighbour's weather station).",
           "longids": "Like FHEM's longids: 1 = all, 0 = none, or models separated by commas (e.g. BresserTemeo,SD_WS07_TH). Empty = each module's FHEM default. A change applies to devices found from now on; existing devices keep their ids.",
-          "minsecs": "A device that sends the same values again within this time does not update its entities (fewer database entries). Remotes and doorbells are not affected. Per device: device option minsecs. 0 = off."
+          "minsecs": "A device that sends the same values again within this time does not update its entities (fewer database entries). Remotes and doorbells are not affected. Per device: device option minsecs. 0 = off.",
+          "hide_undecoded": "Messages no protocol decodes (mostly noise of the receiver) do not trigger the event Unknown message. The last 25 are still in the diagnostics download. Off: every one becomes an event."
         }
       },
       "device": {

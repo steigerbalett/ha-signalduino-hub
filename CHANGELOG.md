@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.1-beta.10
+
+- Radio option *No event for undecodable messages* (default on): receiver
+  noise no longer fills the event entity and the logbook; the last 25
+  undecoded messages stay in the diagnostics.
+
 ## 2026.12.1-beta.9
 
 - Network setup: several ports at once (`23,24,25,26` or `23-26`), one radio

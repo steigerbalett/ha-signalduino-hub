@@ -41,6 +41,7 @@ from .const import (
     CONF_FHEM_ROOM,
     CONF_FHEM_STATEFILE,
     CONF_FHEM_TEXT,
+    CONF_HIDE_UNDECODED,
     CONF_KIND,
     CONF_LONGIDS,
     CONF_MAX_MU_MSG_REPEAT,
@@ -60,6 +61,7 @@ from .const import (
     DEFAULT_AUTO_ADD,
     DEFAULT_BAUDRATE,
     DEFAULT_CC1101_FREQUENCY,
+    DEFAULT_HIDE_UNDECODED,
     DEFAULT_MAX_MU_MSG_REPEAT,
     DEFAULT_TCP_PORT,
     DOMAIN,
@@ -577,6 +579,9 @@ class SignalduinoHubOptionsFlow(OptionsFlowWithReload):
                     )
                 ),
                 vol.Required(CONF_AUTO_ADD, default=options.get(CONF_AUTO_ADD, DEFAULT_AUTO_ADD)): bool,
+                vol.Required(
+                    CONF_HIDE_UNDECODED, default=options.get(CONF_HIDE_UNDECODED, DEFAULT_HIDE_UNDECODED)
+                ): bool,
                 # for all radios (the devices are shared)
                 vol.Optional(CONF_LONGIDS, default=bus.longids): str,
                 vol.Required(CONF_MINSECS, default=bus.minsecs): selector.NumberSelector(

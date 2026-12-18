@@ -45,6 +45,8 @@ CONF_MAX_MU_MSG_REPEAT: Final = "max_mu_msg_repeat"
 CONF_DOUBLE_MSG_CHECK_IDS: Final = "double_msg_check_ids"
 CONF_CC1101_FREQUENCY: Final = "cc1101_frequency"
 CONF_AUTO_ADD: Final = "auto_add_devices"
+# no event "unknown message" for messages no protocol decodes (noise); they stay in the diagnostics
+CONF_HIDE_UNDECODED: Final = "hide_undecoded"
 # entry.options of every radio, the same in all of them (the devices are shared by all radios):
 # FHEM's IO attributes longids ("" = not set, each module's default) and minsecs (seconds)
 CONF_LONGIDS: Final = "longids"
@@ -59,6 +61,7 @@ DEFAULT_BAUDRATE: Final = 57600
 DEFAULT_MAX_MU_MSG_REPEAT: Final = 4
 DEFAULT_CC1101_FREQUENCY: Final = 433.92
 DEFAULT_AUTO_ADD: Final = False
+DEFAULT_HIDE_UNDECODED: Final = True
 DEFAULT_LONGIDS: Final = ""
 DEFAULT_MINSECS: Final = 10
 # modules whose device ids depend on longids

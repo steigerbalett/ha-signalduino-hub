@@ -192,7 +192,7 @@ several radios can cover several.
 | `MAX_868` | eQ-3 MAX! thermostats, wall thermostats, window contacts, eco buttons (sensors, no control) |
 | `Cavius_869`, `Hekatron_868`, `BidCos_868` | smoke alarms Cavius, Hekatron Genius Plus X, Homematic HM-SEC-SD-2 |
 | `SlowRF` | Auriol 4-LD5661, EMOS E6016, Visonic PowerCode (868.95 MHz), Honeywell ActivLink (868.3 MHz), smoke alarms GS558 / RWM-460 and Kidde |
-| `MobileAlerts_868`, `XSense_868` | capture only: no published radio format; packets come as the event *Unknown message* |
+| `MobileAlerts_868`, `XSense_868` | capture only: no published radio format; packets are in the diagnostics download (or come as the event *Unknown message* with the radio option *No event for undecodable messages* off) |
 
 **Smoke alarms are receive only:** the integration never sends to them, they
 have no buttons or switches. A smoke sensor goes back to *off* when the alarm
@@ -230,6 +230,9 @@ shows where the decoding differs from FHEM's log.
 whitelist_IDs, blacklist_IDs, maxMuMsgRepeat, doubleMsgCheck_IDs,
 cc1101_frequency, and *Add new devices automatically*. Off (default): a new
 device is offered under *Discovered* and can be added or ignored.
+*No event for undecodable messages* (default on): messages no protocol
+decodes, mostly noise of the receiver, do not trigger the event *Unknown
+message*; the last 25 stay in the diagnostics download.
 
 For all radios (the devices are shared, saving one radio's options sets them
 in every radio):
@@ -386,7 +389,7 @@ Fensterkontakte, Eco-Taster (nur Sensoren, keine Steuerung). Rauchmelder: `Caviu
 (Genius Plus X), `BidCos_868` (Homematic HM-SEC-SD-2), in `SlowRF` GS558/RWM-460 und Kidde; außerdem in
 `SlowRF` Auriol 4-LD5661, EMOS E6016, Visonic PowerCode (868,95 MHz) und Honeywell ActivLink (868,3 MHz).
 `MobileAlerts_868` und `XSense_868` zeichnen nur auf: das Funkformat ist nicht veröffentlicht, die Pakete
-kommen als Ereignis *Unbekannte Nachricht*. **Rauchmelder nur Empfang:** Die Integration sendet nie an
+stehen im Diagnose-Download (oder kommen als Ereignis *Unbekannte Nachricht*, wenn die Option *Kein Ereignis für nicht dekodierbare Nachrichten* aus ist). **Rauchmelder nur Empfang:** Die Integration sendet nie an
 Rauchmelder, sie haben keine Taster oder Schalter. Ein Funkempfänger ist kein Ersatz für die eigene
 Alarmierung der Melder.
 
@@ -406,6 +409,9 @@ nicht beide an dasselbe Gerät senden. Für einen Parallelbetrieb vor dem Umzug 
 **Optionen** wie die FHEM-Attribute: whitelist_IDs, blacklist_IDs, maxMuMsgRepeat,
 doubleMsgCheck_IDs, cc1101_frequency und *Neue Geräte automatisch hinzufügen*. Aus (Standard):
 ein neues Gerät erscheint unter *Entdeckt* und kann hinzugefügt oder ignoriert werden.
+*Kein Ereignis für nicht dekodierbare Nachrichten* (Standard an): Nachrichten, die kein Protokoll
+dekodiert (meist Rauschen), lösen kein Ereignis *Unbekannte Nachricht* aus; die letzten 25 stehen im
+Diagnose-Download.
 Für alle Funkmodule gemeinsam (die Geräte teilen sich alle Funkmodule; gespeichert wird in jedem):
 **longids** wie in FHEM (`1` = alle, `0` = keine, oder Modelle mit Komma; leer = FHEM-Standard je Modul).
 Eine Änderung gilt für ab dann gefundene Geräte, vorhandene behalten ihre ID. **minsecs** (Standard 10 s):

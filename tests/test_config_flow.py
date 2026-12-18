@@ -138,6 +138,7 @@ async def test_options(hass: HomeAssistant, firmware: FakeFirmware) -> None:
             "double_msg_check_ids": "",
             "cc1101_frequency": 868.3,
             "auto_add_devices": True,
+            "hide_undecoded": True,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY

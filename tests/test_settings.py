@@ -44,6 +44,7 @@ async def test_options_for_all_radios(hass: HomeAssistant, firmware: FakeFirmwar
             "double_msg_check_ids": "",
             "cc1101_frequency": 433.92,
             "auto_add_devices": False,
+            "hide_undecoded": True,
             "longids": " 1 ",
             "minsecs": 30,
         },

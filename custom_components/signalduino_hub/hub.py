@@ -22,6 +22,7 @@ from .const import (
     CONF_CC1101_FREQUENCY,
     CONF_CONNECTION,
     CONF_DOUBLE_MSG_CHECK_IDS,
+    CONF_HIDE_UNDECODED,
     CONF_MAX_MU_MSG_REPEAT,
     CONF_SERIAL_PORT,
     CONF_WHITELIST,
@@ -29,6 +30,7 @@ from .const import (
     DEFAULT_AUTO_ADD,
     DEFAULT_BAUDRATE,
     DEFAULT_CC1101_FREQUENCY,
+    DEFAULT_HIDE_UNDECODED,
     DEFAULT_MAX_MU_MSG_REPEAT,
     SIGNAL_RADIO_UPDATE,
 )
@@ -128,6 +130,8 @@ class RadioHub:
 
     @callback
     def _on_unknown(self, rmsg: str) -> None:
+        if self.entry.options.get(CONF_HIDE_UNDECODED, DEFAULT_HIDE_UNDECODED):
+            return  # noise of the receiver: only in the diagnostics (last 25 undecoded messages)
         self._fire_unknown("undecoded", {"rmsg": rmsg})
 
     def _fire_unknown(self, event_type: str, data: dict[str, Any]) -> None:

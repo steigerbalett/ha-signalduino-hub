@@ -45,7 +45,7 @@ async def test_message_event_and_unknown(
 ) -> None:
     # 0.3 (CUL_TCM97001) is ported: pretend it is not, to see the event entity
     monkeypatch.setattr(MessageBus, "has_device_module", lambda self, msg: False)
-    entry = await setup_radio(hass, firmware, options={"whitelist": "0.3"})
+    entry = await setup_radio(hass, firmware, options={"whitelist": "0.3", "hide_undecoded": False})
     events = []
     hass.bus.async_listen(EVENT_MESSAGE, events.append)
     await firmware.push(f"\x02{MS_0_3}\x03")
@@ -88,3 +88,12 @@ async def test_reconnect_shows_unavailable(hass: HomeAssistant, firmware: FakeFi
     await wait_for(lambda: hass.states.get(connection).state == "off")
     await wait_for(lambda: hass.states.get(connection).state == "on")
     assert firmware.connections == 2
+
+
+async def test_undecoded_no_event_by_default(hass: HomeAssistant, firmware: FakeFirmware) -> None:
+    entry = await setup_radio(hass, firmware, options={"whitelist": "0.3"})
+    entity_id = er.async_get(hass).async_get_entity_id("event", "signalduino_hub", f"{entry.unique_id}_unknown_message")
+    await firmware.push("\x02MS;P0=100;P1=-200;P2=300;D=0101010101;CP=0;SP=1;\x03")
+    await wait_for(lambda: entry.runtime_data.sd.parser.unknown_messages)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).attributes.get("event_type") is None
