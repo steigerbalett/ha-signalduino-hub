@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.1-beta.11
+
+- Protection against receiver noise: at most 5 new devices offered per
+  minute (warning in the log), devices without checksum (`SD_OOK_Extra`:
+  GS558, Kidde) offered only after 2 messages within 10 minutes.
+- Warning in the log when one message takes more than 50 ms in the event
+  loop (helps to find hangs).
+
 ## 2026.12.1-beta.10
 
 - Radio option *No event for undecodable messages* (default on): receiver

@@ -234,6 +234,12 @@ device is offered under *Discovered* and can be added or ignored.
 decodes, mostly noise of the receiver, do not trigger the event *Unknown
 message*; the last 25 stay in the diagnostics download.
 
+Protection against noise: at most 5 new devices are offered per minute (more
+are noise of a receiver; a warning is logged once a minute), devices of
+`SD_OOK_Extra` (no checksum, e.g. GS558, Kidde) are offered only after 2
+messages within 10 minutes, and a message that keeps Home Assistant busy for
+more than 50 ms is logged as a warning.
+
 For all radios (the devices are shared, saving one radio's options sets them
 in every radio):
 
@@ -412,6 +418,10 @@ ein neues Gerät erscheint unter *Entdeckt* und kann hinzugefügt oder ignoriert
 *Kein Ereignis für nicht dekodierbare Nachrichten* (Standard an): Nachrichten, die kein Protokoll
 dekodiert (meist Rauschen), lösen kein Ereignis *Unbekannte Nachricht* aus; die letzten 25 stehen im
 Diagnose-Download.
+Schutz gegen Rauschen: höchstens 5 neue Geräte pro Minute werden angeboten (mehr ist Rauschen eines
+Empfängers; eine Warnung pro Minute im Log), Geräte von `SD_OOK_Extra` (ohne Prüfsumme, z. B. GS558,
+Kidde) erst nach 2 Nachrichten in 10 Minuten, und eine Nachricht, die Home Assistant länger als 50 ms
+beschäftigt, wird als Warnung geloggt.
 Für alle Funkmodule gemeinsam (die Geräte teilen sich alle Funkmodule; gespeichert wird in jedem):
 **longids** wie in FHEM (`1` = alle, `0` = keine, oder Modelle mit Komma; leer = FHEM-Standard je Modul).
 Eine Änderung gilt für ab dann gefundene Geräte, vorhandene behalten ihre ID. **minsecs** (Standard 10 s):

@@ -50,10 +50,14 @@ from .const import (
     EVENT_MESSAGE,
     KIND_DEVICE,
     LONGID_MODULES,
+    OFFER_LIMIT,
+    OFFER_WINDOW,
     SIGNAL_DEVICE_MESSAGE,
+    SLOW_MESSAGE,
     STORAGE_KEY,
     STORAGE_VERSION,
     TIMER_INTERVAL,
+    WEAK_CHECK_THRESHOLD,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,6 +114,8 @@ class MessageBus:
         self._last_sent: dict[str, tuple[float, tuple[tuple[str, Any], ...]]] = {}  # device id -> minsecs check
         self._replacing: dict[str, Any] = {}  # LaCrosse device id -> its record while a new battery is awaited
         self._event_modules: frozenset[str] = frozenset()  # devices that report button presses: no minsecs
+        self._offer_times: deque[float] = deque()  # when new devices were offered (flood protection)
+        self._flood_logged = 0.0
 
     async def async_load(self) -> None:
         """Read the saved readings and start the module timers."""
@@ -384,11 +390,14 @@ class MessageBus:
                 "module": msg.clientmodule,
             },
         )
+        started = time.perf_counter()
         for device in self._decode(msg):
             self.last_radio[device.device_id] = radio
             self._device_message(device, auto_add)
         self._send_timer_writes()
         self._schedule_due()
+        if (spent := time.perf_counter() - started) > SLOW_MESSAGE:
+            _LOGGER.warning("%s: message %s took %.0f ms in the event loop", radio, msg.dmsg, spent * 1000)
         return True
 
     def _decode(self, msg: DecodedMessage) -> list[DeviceMessage]:
@@ -485,6 +494,8 @@ class MessageBus:
             return
         if device.device_id in self._offered or not device.values or not self._threshold_reached(device):
             return
+        if self._flooded():
+            return
         self._offered.add(device.device_id)
         self._seen.pop(device.device_id, None)
         _LOGGER.info("new device %s (%s, protocol %s)", device.device_id, device.model, device.protocol_id)
@@ -520,9 +531,28 @@ class MessageBus:
         names.update({value.name: value.unit for value in device.values if not value.name.startswith(".")})
         return names
 
+    def _flooded(self) -> bool:
+        """More than OFFER_LIMIT new devices within a minute: noise, not devices. Offer none of them."""
+        now = self._clock()
+        while self._offer_times and now - self._offer_times[0] > OFFER_WINDOW:
+            self._offer_times.popleft()
+        if len(self._offer_times) >= OFFER_LIMIT:
+            if now - self._flood_logged > OFFER_WINDOW:
+                self._flood_logged = now
+                _LOGGER.warning(
+                    "more than %d new devices within %d s: probably noise of a radio, no more are offered for now",
+                    OFFER_LIMIT,
+                    int(OFFER_WINDOW),
+                )
+            return True
+        self._offer_times.append(now)
+        return False
+
     def _threshold_reached(self, device: DeviceMessage) -> bool:
         """FHEM's autocreateThreshold: so many messages within so many seconds."""
         count, seconds = devices.autocreate_threshold(device.module, device.device_id)
+        if count <= 1 and device.module in WEAK_CHECK_THRESHOLD:
+            count, seconds = WEAK_CHECK_THRESHOLD[device.module]
         now = self._clock()
         seen = self._seen.setdefault(device.device_id, deque(maxlen=max(count, 1)))
         seen.append(now)

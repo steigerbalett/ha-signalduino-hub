@@ -74,6 +74,13 @@ MAX_PORTS: Final = 16  # ports of one SIGNALduino set up at once (the ESP32 fork
 TIMER_INTERVAL: Final = timedelta(seconds=5)  # module timers (Maverick inactivity, ...)
 STORAGE_KEY: Final = f"{DOMAIN}.devices"  # readings of the devices, like FHEM's statefile
 STORAGE_VERSION: Final = 1
+# protection against noise: at most so many new devices offered per minute (more = noise of the receiver)
+OFFER_LIMIT: Final = 5
+OFFER_WINDOW: Final = 60.0
+# modules whose packets have no checksum: offer a new device only after so many messages within so many seconds
+WEAK_CHECK_THRESHOLD: Final = {"SD_OOK_Extra": (2, 600)}
+# a message that takes longer than this in the event loop is logged (seconds)
+SLOW_MESSAGE: Final = 0.05
 # the same dmsg from another radio within this time is the same transmission
 CROSS_RADIO_WINDOW: Final = 2.0
 
