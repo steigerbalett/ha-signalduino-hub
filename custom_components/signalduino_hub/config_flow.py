@@ -300,6 +300,9 @@ class SignalduinoHubConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_device_add(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """A device by its FHEM define, for switches that only receive (nothing to discover)."""
+        from . import async_get_protocols
+
+        await async_get_protocols(self.hass)  # imports the client modules in the executor (first setup)
         errors: dict[str, str] = {}
         placeholders = {"error": ""}
         if user_input is not None:

@@ -1,11 +1,11 @@
-"""Protection against receiver noise: flood of new devices, weak checksums, slow messages."""
+"""Protection against receiver noise: flood of new devices, weak checksums."""
 
 from __future__ import annotations
 
 import logging
+import time
 
 from homeassistant.core import HomeAssistant
-from pysignalduino import DecodedMessage
 from pysignalduino.devices import DeviceMessage, Value
 import pytest
 
@@ -13,7 +13,7 @@ from custom_components.signalduino_hub import get_bus
 from custom_components.signalduino_hub.const import DOMAIN, OFFER_LIMIT
 
 from .fake_firmware import FakeFirmware
-from .helpers import setup_radio
+from .helpers import MS_0_3, setup_radio, wait_for
 from .test_settings import Clock
 
 
@@ -58,13 +58,13 @@ async def test_device_without_checksum_needs_two_messages(hass: HomeAssistant, f
     assert _offers(hass) == ["GS558_1"]
 
 
-async def test_slow_message_is_logged(
-    hass: HomeAssistant, firmware: FakeFirmware, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    await setup_radio(hass, firmware)
-    bus = get_bus(hass)
-    ticks = iter((0.0, 0.2))
-    monkeypatch.setattr("custom_components.signalduino_hub.bus.time.perf_counter", lambda: next(ticks, 0.2))
-    with caplog.at_level(logging.WARNING):
-        bus.async_publish("Radio 1", DecodedMessage("7", "P7#B1811AA2C", "", "MS"))
-    assert "took 200 ms in the event loop" in caplog.text
+async def test_alternating_noise_does_not_block_home_assistant(hass: HomeAssistant, firmware: FakeFirmware) -> None:
+    """The noise that froze Home Assistant (pysignalduino 0.7.0 searched its patterns for hours)."""
+    entry = await setup_radio(hass, firmware)
+    hub = entry.runtime_data
+    started = time.perf_counter()
+    for pulses in ("P0=940;P1=-940", "P0=400;P1=-400", "P0=801;P1=-751"):
+        await firmware.push(f"\x02MU;{pulses};P2=-32001;D={'01' * 42}2{'01' * 42};CP=0;R=20;\x03")
+    await firmware.push(f"\x02{MS_0_3}\x03")
+    await wait_for(lambda: hub.received >= 1)
+    assert time.perf_counter() - started < 2

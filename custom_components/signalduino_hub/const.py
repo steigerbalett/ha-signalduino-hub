@@ -79,8 +79,6 @@ OFFER_LIMIT: Final = 5
 OFFER_WINDOW: Final = 60.0
 # modules whose packets have no checksum: offer a new device only after so many messages within so many seconds
 WEAK_CHECK_THRESHOLD: Final = {"SD_OOK_Extra": (2, 600)}
-# a message that takes longer than this in the event loop is logged (seconds)
-SLOW_MESSAGE: Final = 0.05
 # the same dmsg from another radio within this time is the same transmission
 CROSS_RADIO_WINDOW: Final = 2.0
 

@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 import pytest
 
+from custom_components.signalduino_hub import get_bus
 from custom_components.signalduino_hub.bus import MessageBus
 from custom_components.signalduino_hub.const import EVENT_MESSAGE
 
@@ -97,3 +98,16 @@ async def test_undecoded_no_event_by_default(hass: HomeAssistant, firmware: Fake
     await wait_for(lambda: entry.runtime_data.sd.parser.unknown_messages)
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).attributes.get("event_type") is None
+
+
+async def test_timers_stop_with_the_last_entry(hass: HomeAssistant, firmware: FakeFirmware) -> None:
+    entry = await setup_radio(hass, firmware)
+    bus = get_bus(hass)
+    assert bus._unsub_timer is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert bus._unsub_timer is None  # no module timers while nothing of the integration is loaded
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert bus._unsub_timer is not None
+    await wait_for(lambda: entry.runtime_data.available)

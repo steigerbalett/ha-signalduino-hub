@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, config_validation as cv, device_registry as dr
@@ -60,11 +60,18 @@ def get_bus(hass: HomeAssistant) -> MessageBus:
     return bus
 
 
+def _load_library() -> Protocols:
+    """In the executor: the protocol table (a 190 kB file) and the client modules with their data files."""
+    devices.modules()
+    return Protocols()
+
+
 async def async_get_protocols(hass: HomeAssistant) -> Protocols:
-    """The protocol table, read once (in the executor: it is a 190 kB file)."""
+    """The protocol table, read once; the client modules are imported with it (also for the config flow,
+    which can run before the integration is set up)."""
     protocols = hass.data.get(PROTOCOLS_KEY)
     if protocols is None:
-        protocols = hass.data[PROTOCOLS_KEY] = await hass.async_add_executor_job(Protocols)
+        protocols = hass.data[PROTOCOLS_KEY] = await hass.async_add_executor_job(_load_library)
     return protocols
 
 
@@ -83,7 +90,7 @@ def is_device_entry(entry: ConfigEntry) -> bool:
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # the client modules are imported on first use: not in the event loop
-    await hass.async_add_executor_job(devices.modules)
+    await async_get_protocols(hass)
     bus = get_bus(hass)
     await bus.async_load()
     from .control import EVENT_MODULES
@@ -101,6 +108,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> bool:
+    get_bus(hass).async_start()
     if is_device_entry(entry):
         entry.runtime_data = None
         get_bus(hass).async_add_device(
@@ -140,11 +148,18 @@ def _assign_fhem_room(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> bool:
     if is_device_entry(entry):
-        return await hass.config_entries.async_unload_platforms(entry, DEVICE_PLATFORMS)
-    unloaded = await hass.config_entries.async_unload_platforms(entry, RADIO_PLATFORMS)
-    hub = getattr(entry, "runtime_data", None)
-    if unloaded and hub is not None:
-        await hub.async_stop()
+        unloaded = await hass.config_entries.async_unload_platforms(entry, DEVICE_PLATFORMS)
+    else:
+        unloaded = await hass.config_entries.async_unload_platforms(entry, RADIO_PLATFORMS)
+        hub = getattr(entry, "runtime_data", None)
+        if unloaded and hub is not None:
+            await hub.async_stop()
+    if unloaded and not any(
+        other.state is ConfigEntryState.LOADED
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ):
+        get_bus(hass).async_shutdown()  # the last entry: no module timers without devices
     return unloaded
 
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.1-beta.12
+
+- Fix: Home Assistant became unreachable about a minute after the radios
+  were enabled. Receiver noise of alternating pulses made the pattern search
+  of pysignalduino run for hours in the event loop (pysignalduino 0.7.1).
+- An error while decoding a message is logged; the radio stays connected.
+- The client modules and their data files load in the executor, also when a
+  device is added before the integration was set up.
+- The module timers stop when the last entry of the integration is unloaded.
+- Diagnostics: the rolling code and key of SOMFY remotes are redacted.
+
 ## 2026.12.1-beta.11
 
 - Protection against receiver noise: at most 5 new devices offered per

@@ -53,7 +53,6 @@ from .const import (
     OFFER_LIMIT,
     OFFER_WINDOW,
     SIGNAL_DEVICE_MESSAGE,
-    SLOW_MESSAGE,
     STORAGE_KEY,
     STORAGE_VERSION,
     TIMER_INTERVAL,
@@ -118,17 +117,22 @@ class MessageBus:
         self._flood_logged = 0.0
 
     async def async_load(self) -> None:
-        """Read the saved readings and start the module timers."""
+        """Read the saved readings."""
         data = await self._store.async_load() or {}
         self._saved = data.get("devices", {})
         for module, values in data.get("module_data", {}).items():
             if module in SAVED_MODULE_DATA and isinstance(values, dict):
                 self.context.module_data.setdefault(module, {}).update(values)
+
+    @callback
+    def async_start(self) -> None:
+        """Start the module timers (when an entry is set up; again after the last one was unloaded)."""
         if self._unsub_timer is None:
             self._unsub_timer = async_track_time_interval(self.hass, self._run_timers, TIMER_INTERVAL)
 
     @callback
     def async_shutdown(self) -> None:
+        """Stop the module timers: Home Assistant stops, or no entry of the integration is loaded."""
         if self._unsub_timer is not None:
             self._unsub_timer()
             self._unsub_timer = None
@@ -272,7 +276,8 @@ class MessageBus:
             ) from err
         sent: list[str] = []
         for write in result.writes:
-            assert hub is not None
+            if hub is None:  # receive only (smoke alarms): never on air
+                break
             try:
                 answer = hub.sd.write(write.fn, write.msg)
             except (SendError, SignalduinoError) as err:
@@ -390,14 +395,11 @@ class MessageBus:
                 "module": msg.clientmodule,
             },
         )
-        started = time.perf_counter()
         for device in self._decode(msg):
             self.last_radio[device.device_id] = radio
             self._device_message(device, auto_add)
         self._send_timer_writes()
         self._schedule_due()
-        if (spent := time.perf_counter() - started) > SLOW_MESSAGE:
-            _LOGGER.warning("%s: message %s took %.0f ms in the event loop", radio, msg.dmsg, spent * 1000)
         return True
 
     def _decode(self, msg: DecodedMessage) -> list[DeviceMessage]:

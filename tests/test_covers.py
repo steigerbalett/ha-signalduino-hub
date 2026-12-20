@@ -9,6 +9,7 @@ from pysignalduino import DecodedMessage
 
 from custom_components.signalduino_hub import get_bus
 from custom_components.signalduino_hub.const import DOMAIN
+from custom_components.signalduino_hub.diagnostics import async_get_config_entry_diagnostics
 
 from .fake_firmware import FakeFirmware
 from .helpers import setup_radio, wait_for
@@ -60,13 +61,17 @@ async def test_dooya_position_sends_stop_on_time(hass: HomeAssistant, firmware: 
 
 async def test_somfy_cover_and_rolling_code_saved(hass: HomeAssistant, firmware: FakeFirmware) -> None:
     await setup_radio(hass, firmware)
-    await _add(hass, _entry("SOMFY_8AE785", "SOMFY", "somfyshutter", "8AE785 A0 0010"))
+    entry = _entry("SOMFY_8AE785", "SOMFY", "somfyshutter", "8AE785 A0 0010")
+    await _add(hass, entry)
     cover = _entity(hass, "cover", "SOMFY_8AE785_cover")
     await hass.services.async_call("cover", "close_cover", {"entity_id": cover}, blocking=True)
     await wait_for(lambda: len(_sent(firmware)) == 1)
     bus = get_bus(hass)
     saved = bus._data_to_save()
     assert saved["devices"]["SOMFY_8AE785"]["readings"]["rolling_code"][0] == "0011"
+    # the rolling code and key of the remote Home Assistant emulates stay out of the diagnostics
+    readings = (await async_get_config_entry_diagnostics(hass, entry))["device"]["readings"]
+    assert readings["rolling_code"] == readings["enc_key"] == "**REDACTED**"
 
 
 async def test_kopp_block_counter_survives_restart(hass: HomeAssistant, firmware: FakeFirmware) -> None:

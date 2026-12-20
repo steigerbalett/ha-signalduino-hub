@@ -15,8 +15,9 @@ from . import SignalduinoConfigEntry, get_bus
 from .const import CONF_DEVICE_ID, CONF_SERIAL_PORT
 
 TO_REDACT = {CONF_HOST, CONF_SERIAL_PORT}
-# device attributes that are keys: WMBUS AES key, the KeeLoq manufacturer keys
-SECRET_ATTRIBUTES = {"AESkey", "MasterLSB", "MasterMSB", "KeeLoq_NLF"}
+# device attributes and readings that are keys: WMBUS AES key, the KeeLoq manufacturer keys,
+# the rolling code of a SOMFY remote that Home Assistant emulates
+SECRET_ATTRIBUTES = {"AESkey", "MasterLSB", "MasterMSB", "KeeLoq_NLF", "enc_key", "rolling_code"}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SignalduinoConfigEntry) -> dict[str, Any]:
