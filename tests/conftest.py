@@ -13,7 +13,7 @@ import pytest
 
 from .fake_firmware import FIRMWARES, FakeFirmware
 
-# Bluetooth adapter like the fixture of pytest-homeassistant-custom-component
+# Bluetooth adapter like the fixture of pytest-homeassistant
 BLUETOOTH_ADAPTERS = {
     "hci0": {
         "address": "00:00:00:00:00:01",
@@ -30,7 +30,7 @@ BLUETOOTH_ADAPTERS = {
 
 @pytest.fixture(autouse=True, scope="session")
 def mock_bluetooth_adapters() -> Iterator[None]:
-    """Mock the Bluetooth adapters, replaces the fixture of pytest-homeassistant-custom-component.
+    """Mock the Bluetooth adapters, replaces the fixture of pytest-homeassistant.
 
     That fixture patches habluetooth.util.recover_adapter, which habluetooth 10 replaced by
     recover_adapter_with_result, so every test failed at setup. This one patches the function

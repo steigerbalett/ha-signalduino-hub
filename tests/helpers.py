@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Callable
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.signalduino_hub.const import CONF_CONNECTION, CONF_KIND, CONNECTION_TCP, DOMAIN, KIND_RADIO
 
